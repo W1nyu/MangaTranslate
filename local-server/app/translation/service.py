@@ -20,7 +20,6 @@ from .azure import AzurePaidTranslationProvider, AzureTranslationProvider
 from .deepl import DEEPL_CONTEXT_MAX_CHARACTERS, DeepLProTranslationProvider, DeepLTranslationProvider
 from .metered import MeteredPaidProvider
 from .providers import (
-    MissingLanguagePair,
     PAID_EQUIVALENT_PROVIDERS,
     PAID_TRANSLATION_PROVIDERS,
     ProviderRequestError,
@@ -155,87 +154,6 @@ class TranslationService:
             _normalized_cache_text(text),
         )
 
-    @staticmethod
-    def _load_translation(source_language: str, target_language: str):
-        """Get a direct or installed-pivot Argos translation without hiding runtime failures."""
-        try:
-            import argostranslate.translate
-        except ImportError as error:
-            raise TranslationRuntimeError("Argos Translate 패키지가 설치되어 있지 않습니다.") from error
-
-        try:
-            installed_languages = argostranslate.translate.get_installed_languages()
-        except Exception as error:
-            raise TranslationRuntimeError("설치된 Argos 번역 모델 목록을 읽지 못했습니다.") from error
-
-        source = next((language for language in installed_languages if language.code == source_language), None)
-        target = next((language for language in installed_languages if language.code == target_language), None)
-        if source is None or target is None:
-            raise MissingLanguagePair(
-                f"{source_language} → {target_language} 번역 모델을 찾지 못했습니다. "
-                f"local-server에서 python scripts/install_models.py --from {source_language} --to {target_language}를 실행하세요."
-            )
-        try:
-            translation = source.get_translation(target)
-        except Exception as error:
-            raise MissingLanguagePair(
-                f"{source_language} → {target_language} 번역 모델을 찾지 못했습니다. "
-                f"local-server에서 python scripts/install_models.py --from {source_language} --to {target_language}를 실행하세요."
-            ) from error
-        if translation is None:
-            raise MissingLanguagePair(
-                f"{source_language} → {target_language} 번역 모델을 찾지 못했습니다. "
-                f"local-server에서 python scripts/install_models.py --from {source_language} --to {target_language}를 실행하세요."
-            )
-        return translation
-
-    @classmethod
-    def ensure_language_pair(cls, source_language: str, target_language: str) -> None:
-        if source_language != target_language:
-            cls._load_translation(source_language, target_language)
-
-    def warmup(self, source_language: str, target_language: str) -> None:
-        """Initialize CTranslate2 and sentence splitting with a harmless short input."""
-        if source_language == target_language:
-            return
-        with self._lock:
-            translation = self._load_translation(source_language, target_language)
-            try:
-                translation.translate(".")
-            except Exception as error:
-                raise TranslationRuntimeError("Argos Translate 모델 초기화 중 오류가 발생했습니다.") from error
-
-    @classmethod
-    def has_language_pair(cls, source_language: str, target_language: str) -> bool:
-        if source_language == target_language:
-            return True
-        try:
-            cls._load_translation(source_language, target_language)
-        except (MissingLanguagePair, TranslationRuntimeError):
-            return False
-        return True
-
-    @classmethod
-    def installed_language_pairs(cls) -> list[str]:
-        """Expose only actually runnable pairs so the popup does not promise unavailable translation."""
-        try:
-            import argostranslate.translate
-
-            languages = argostranslate.translate.get_installed_languages()
-        except Exception:
-            return []
-        pairs: list[str] = []
-        for source in languages:
-            for target in languages:
-                if source.code == target.code:
-                    continue
-                try:
-                    if source.get_translation(target) is not None:
-                        pairs.append(f"{source.code}->{target.code}")
-                except Exception:
-                    continue
-        return sorted(set(pairs))
-
     def provider_metadata(self) -> dict[str, dict[str, bool]]:
         """Configuration state only; this endpoint never returns an API key."""
         return {
@@ -265,7 +183,7 @@ class TranslationService:
             free = ["deepl", "azure"]
         else:
             # An explicit cloud selection may fall back only to the *other* cloud
-            # provider. It can never route text through local Argos.
+            # provider.
             free = [requested, "azure" if requested == "deepl" else "deepl"]
         if not allow_paid_fallback:
             return free
@@ -293,31 +211,6 @@ class TranslationService:
             suffix = f"{provider_label(used)}로 전환했습니다."
             reason = f"{prefix} {suffix}".strip()
         return ProviderSelection(requested, used, reason, paid)
-
-    def _raw_translate(
-        self,
-        text: str,
-        source_language: str,
-        target_language: str,
-        cache_scope: str,
-        glossary_key: str,
-    ) -> str:
-        if not text.strip() or source_language == target_language:
-            return text
-        cache_key = self._cache_key(cache_scope, "argos", source_language, target_language, glossary_key, text)
-        with self._lock:
-            if cache_key in self._cache:
-                self._cache.move_to_end(cache_key)
-                return self._cache[cache_key]
-            translation = self._load_translation(source_language, target_language)
-            try:
-                translated = translation.translate(text)
-            except Exception as error:
-                raise TranslationRuntimeError("Argos Translate 모델 실행 중 오류가 발생했습니다.") from error
-            self._cache[cache_key] = translated
-            if len(self._cache) > self._cache_limit:
-                self._cache.popitem(last=False)
-            return translated
 
     def _cached_cloud_translate_many(
         self,
@@ -380,17 +273,6 @@ class TranslationService:
                 while len(self._cache) > self._cache_limit:
                     self._cache.popitem(last=False)
         return [str(item) for item in result]
-
-    def _translate_argos_many(
-        self,
-        texts: Iterable[str],
-        source_language: str,
-        target_language: str,
-        glossary: Iterable[object],
-        cache_scope: str,
-        glossary_key: str,
-    ) -> list[str]:
-        return self.translate_many(texts, source_language, target_language, glossary, cache_scope, glossary_key)
 
     def _translate_cloud_many(
         self,
@@ -534,51 +416,6 @@ class TranslationService:
                 )
                 self._remember_dialogue(values)
                 return ProviderTranslationResult(translated, self._selection(requested, code, failures))
-            except (MissingLanguagePair, ProviderRequestError, TranslationRuntimeError) as error:
+            except (ProviderRequestError, TranslationRuntimeError) as error:
                 failures.append(str(error))
         raise TranslationRuntimeError(self._unavailable_detail(failures, allow_paid_fallback))
-
-    def translate(
-        self,
-        text: str,
-        source_language: str,
-        target_language: str,
-        glossary: Iterable[object],
-        cache_scope: str | None = None,
-        glossary_key: str | None = None,
-    ) -> str:
-        glossary_values = list(glossary)
-        active_cache_scope = self._activate_cache_scope(cache_scope)
-        active_glossary_key = glossary_key or _glossary_cache_key(glossary_values, source_language, target_language)
-        active_entries = entries_for_language_pair(glossary_values, source_language, target_language)
-        return translate_with_glossary(
-            text,
-            active_entries,
-            lambda fragment: self._raw_translate(
-                fragment, source_language, target_language, active_cache_scope, active_glossary_key
-            ),
-        )
-
-    def translate_many(
-        self,
-        texts: Iterable[str],
-        source_language: str,
-        target_language: str,
-        glossary: Iterable[object],
-        cache_scope: str | None = None,
-        glossary_key: str | None = None,
-    ) -> list[str]:
-        glossary_values = list(glossary)
-        active_cache_scope = self._activate_cache_scope(cache_scope)
-        active_glossary_key = glossary_key or _glossary_cache_key(glossary_values, source_language, target_language)
-        return [
-            self.translate(
-                text,
-                source_language,
-                target_language,
-                glossary_values,
-                active_cache_scope,
-                active_glossary_key,
-            )
-            for text in texts
-        ]

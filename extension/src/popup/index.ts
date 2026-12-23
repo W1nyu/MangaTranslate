@@ -202,7 +202,7 @@ function providerReadinessMessage(health: ServerHealth | undefined): Readiness {
     kind: paidOnlyReady ? "ready" : "error",
     message: paidOnlyReady
       ? "무료 API 키가 없어 처음부터 유료 API로 번역합니다. 사용량이 바로 발생합니다."
-      : "DeepL 또는 Azure Translator API 키를 local-server/.env에 설정해 주세요. 로컬 Argos 번역은 사용하지 않습니다.",
+      : "DeepL 또는 Azure Translator API 키를 local-server/.env에 설정해 주세요.",
     chipText: paidOnlyReady ? "유료 API 사용" : "API 설정 필요",
     ready: paidOnlyReady
   };
@@ -228,7 +228,7 @@ function providerReadinessMessage(health: ServerHealth | undefined): Readiness {
   if (isReady(fallback)) {
     return {
       kind: "ready",
-      message: `${translationProviderLabel(requested)}를 사용할 수 없어 ${translationProviderLabel(fallback)}로 번역합니다. 로컬 Argos로는 전환하지 않습니다.`,
+      message: `${translationProviderLabel(requested)}를 사용할 수 없어 ${translationProviderLabel(fallback)}로 번역합니다.`,
       ready: true
     };
   }

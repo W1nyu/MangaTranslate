@@ -4,9 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 
-# Argos remains installed for existing local model data and maintenance tools,
-# but the webtoon translation service deliberately never selects it. Cloud
-# providers are the only supported runtime engines.
+# What the reader can ask for.
 VALID_TRANSLATION_PROVIDERS = frozenset({"auto", "azure", "deepl"})
 
 # The paid plans are a fallback tier, never something the reader picks from the
@@ -22,10 +20,6 @@ PAID_EQUIVALENT_PROVIDERS = {"deepl": "deepl_pro", "azure": "azure_paid"}
 
 def is_paid_provider(code: str | None) -> bool:
     return str(code or "") in PAID_TRANSLATION_PROVIDERS
-
-
-class MissingLanguagePair(RuntimeError):
-    pass
 
 
 class TranslationRuntimeError(RuntimeError):

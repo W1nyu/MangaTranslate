@@ -21,7 +21,7 @@ def release_files():
               "app/translation/azure.py", "app/translation/deepl.py", "app/translation/http.py",
               "app/translation/metered.py", "app/translation/providers.py",
               "app/translation/service.py", "scripts/bootstrap.ps1", "scripts/doctor.py",
-              "scripts/install_models.py", "scripts/run_server.py", "scripts/smoke_test.py"]
+              "scripts/run_server.py"]
     return extension, server
 
 
