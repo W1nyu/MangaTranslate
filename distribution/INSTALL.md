@@ -4,7 +4,7 @@
 
 ## 처음 설치
 
-1. `manga-translate-0.7.0-windows.zip`을 다운로드해 원하는 폴더에 압축 해제합니다.
+1. `manga-translate-0.8.0-windows.zip`을 다운로드해 원하는 폴더에 압축 해제합니다.
 2. 압축 해제한 폴더에서 PowerShell을 열고 실행합니다.
 
 ```powershell
@@ -24,7 +24,7 @@ DeepL은 `DEEPL_AUTH_KEY`, Azure는 `AZURE_TRANSLATOR_KEY`와 `AZURE_TRANSLATOR_
 
 4. `start-server.cmd`를 더블클릭합니다. 서버 창은 번역 중 계속 열어 두세요.
 5. Chrome 주소창에서 `chrome://extensions`를 열고 **개발자 모드 → 압축해제된 확장 프로그램을 로드합니다**를 선택한 뒤 배포 폴더의 `extension` 폴더를 지정합니다. Edge는 `edge://extensions`에서 같은 방법으로 설치합니다.
-6. 웹툰 탭을 열거나 새로고침하고 확장 프로그램의 설정에서 **연결 확인**을 누릅니다. **화면 번역 시작**을 누른 뒤 영역을 선택합니다.
+6. 웹툰 탭을 열거나 새로고침하고 확장 프로그램의 설정에서 **로컬 서버**가 `연결됨`인지 봅니다. 확장 아이콘을 누르고 **번역 시작**을 누른 뒤 영역을 선택합니다.
 
 ## 이후 실행과 업데이트
 
