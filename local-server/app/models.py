@@ -131,6 +131,7 @@ class ProcessingTimings(BaseModel):
     groupedRegionCount: int
     translatedRegionCount: int
     bubbleFilterMs: float = 0.0
+    #: What lettering still took once the translation had arrived.
     letteringMs: float = 0.0
     #: Regions held back because their bubble was cut off by the capture edge.
     clippedRegionCount: int = 0

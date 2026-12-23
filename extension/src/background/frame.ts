@@ -75,10 +75,15 @@ export async function translateVisibleFrame(
   lastCaptureAt.set(tab.id, now);
 
   const serverUrl = serverOrigin(message.settings.serverUrl);
-  const image = await chrome.tabs.captureVisibleTab(tab.windowId, {
-    format: "jpeg",
-    quality: CAPTURE_JPEG_QUALITY
-  });
+  let image: string;
+  try {
+    image = await chrome.tabs.captureVisibleTab(tab.windowId, { format: "jpeg", quality: CAPTURE_JPEG_QUALITY });
+  } catch (error) {
+    // Chrome counts captures across all tabs, so moving between two comics can
+    // reach its limit although this tab waited long enough.
+    if (!String(error).includes("MAX_CAPTURE_VISIBLE_TAB_CALLS_PER_SECOND")) throw error;
+    return { throttled: true, retryAfter: MIN_CAPTURE_INTERVAL_MS };
+  }
   // The content layer hides its patches only for this screenshot. OCR and
   // translation can take much longer, so let it restore and track the prior
   // patches as soon as the captured pixels are safely in memory.

@@ -29,8 +29,6 @@ const REGION_MEMORY_SAVE_DELAY_MS = 900;
 // back to a full capture periodically resynchronizes the page.
 const MAX_CONSECUTIVE_BAND_SCANS = 8;
 
-const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
-
 function currentEpisode(): string {
   return episodeScope(window.location.href) ?? window.location.href;
 }
@@ -595,11 +593,10 @@ export class TranslatorController {
         return;
       }
 
-      // Two animation frames guarantee one paint without our own translations
-      // and toolbar, which would otherwise be read as part of the page.
+      // Our own translations and toolbar would otherwise be read as part of
+      // the page.
       this.overlay.setCapturing(true);
-      await nextFrame();
-      await nextFrame();
+      await this.overlay.presented();
       const frame = getViewportFrame();
       const glossary = entriesForLanguage(this.glossary, this.settings.sourceLanguage, this.settings.targetLanguage);
       const cacheScope = currentEpisode();

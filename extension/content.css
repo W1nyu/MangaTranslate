@@ -29,6 +29,19 @@
   pointer-events: none;
 }
 
+/* Stays visible while the rest is hidden for a screenshot; see presented(). */
+.probe {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  background: #808080;
+  visibility: visible;
+  will-change: opacity;
+}
+
 /* Translations */
 
 .regions {

@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import binascii
 import logging
+from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
 from threading import BoundedSemaphore
 from time import perf_counter
@@ -44,7 +45,7 @@ from .translation import TranslationRuntimeError, TranslationService
 MAX_IMAGE_BYTES = 20_000_000
 MAX_IMAGE_EDGE = 8_000
 MAX_IMAGE_PIXELS = 24_000_000
-APP_VERSION = "0.7.0"
+APP_VERSION = "0.8.0"
 # We inspect image dimensions before decoding pixels, rather than relying on
 # Pillow's warning-only decompression-bomb threshold.
 Image.MAX_IMAGE_PIXELS = None
@@ -55,6 +56,7 @@ translation_service = TranslationService()
 # finished; a slow provider must not stop the next viewport from being read.
 ocr_slot = BoundedSemaphore(value=1)
 translation_slot = BoundedSemaphore(value=3)
+lettering_pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="lettering")
 logger = logging.getLogger("uvicorn.error")
 
 app = FastAPI(
@@ -265,9 +267,8 @@ def translate_image(request: TranslateImageRequest) -> TranslateImageResponse:
         # A later screenshot can now run OCR while this one is in flight.
         ocr_slot.release()
         ocr_acquired = False
-        lettering_started_at = perf_counter()
-        letterings = analyze_all(np.asarray(image), readable)
-        lettering_ms = _elapsed_ms(lettering_started_at)
+        # Runs while the provider is answering, so it adds nothing to the wait.
+        pending_letterings = lettering_pool.submit(analyze_all, np.asarray(image), readable)
 
         translation_started_at = perf_counter()
         translation_slot.acquire()
@@ -285,6 +286,10 @@ def translate_image(request: TranslateImageRequest) -> TranslateImageResponse:
         except TranslationRuntimeError as error:
             raise HTTPException(status_code=503, detail=str(error)) from error
         translation_ms = _elapsed_ms(translation_started_at)
+
+        lettering_started_at = perf_counter()
+        letterings = pending_letterings.result()
+        lettering_ms = _elapsed_ms(lettering_started_at)
 
         response_build_started_at = perf_counter()
         regions = [
@@ -310,8 +315,8 @@ def translate_image(request: TranslateImageRequest) -> TranslateImageResponse:
             "grouping": grouping_ms,
             "confidenceFilter": confidence_filter_ms,
             "bubbleFilter": bubble_filter_ms,
-            "lettering": lettering_ms,
             "translation": translation_ms,
+            "lettering": lettering_ms,
             "responseBuild": response_build_ms,
         }
         slowest_stage, slowest_stage_ms = max(stage_timings.items(), key=lambda item: item[1])

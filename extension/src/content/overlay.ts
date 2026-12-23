@@ -22,10 +22,14 @@ export interface OverlayActions {
   close(): void;
 }
 
+// A page that never settles must not stop the reader from getting a translation.
+const PRESENT_TIMEOUT_MS = 1000;
+
 const TEMPLATE = `
   <link rel="stylesheet" href="${chrome.runtime.getURL("content.css")}">
   <section class="overlay-shell" aria-label="말풍선 번역">
     <div class="regions"></div>
+    <div class="probe" data-probe></div>
     <aside class="bar toolbar" data-toolbar data-status="idle">
       <b data-status-text></b>
       <button type="button" data-action="refresh">다시 읽기</button>
@@ -62,6 +66,7 @@ export class TranslationOverlay {
   readonly patches: PatchLayer;
   private readonly host: HTMLElement;
   private readonly selection: RegionSelection;
+  private readonly probe: HTMLElement;
   private readonly regions: HTMLElement;
   private readonly toolbar: HTMLElement;
   private readonly exclusionBar: HTMLElement;
@@ -85,6 +90,7 @@ export class TranslationOverlay {
       return button;
     };
 
+    this.probe = find("[data-probe]");
     this.regions = find(".regions");
     this.toolbar = find("[data-toolbar]");
     this.exclusionBar = find("[data-exclusion-bar]");
@@ -161,6 +167,23 @@ export class TranslationOverlay {
   setCapturing(capturing: boolean): void {
     const mustStay = !this.reloadRequired.hidden || this.selection.active;
     this.host.style.visibility = capturing && !mustStay ? "hidden" : "visible";
+  }
+
+  /**
+   * Resolves once what was changed before this call is on screen.
+   *
+   * Animation frames are not enough: while Chrome is still drawing a large new
+   * picture they keep firing, and the screen goes on showing the old state. An
+   * animation the compositor runs only starts together with the new state.
+   */
+  async presented(): Promise<void> {
+    const animation = this.probe.animate({ opacity: [0.01, 0.02] }, 1000);
+    try {
+      await Promise.race([animation.ready, new Promise((resolve) => setTimeout(resolve, PRESENT_TIMEOUT_MS))]);
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    } finally {
+      animation.cancel();
+    }
   }
 
   showReloadRequired(): void {
