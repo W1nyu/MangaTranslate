@@ -8,7 +8,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from app.bubble import analyze_bubble, partition_regions
+from app.bubble import analyze_bubble, background_colour, partition_regions
 
 
 IMAGE_W, IMAGE_H = 600, 500
@@ -198,6 +198,20 @@ class BubbleAnalysisTests(unittest.TestCase):
         image = canvas()
         self.assertEqual(analyze_bubble(image, region(10, 10, 11, 11)).status, "complete")
         self.assertEqual(analyze_bubble(image, {"x": "?", "y": 0, "width": 5, "height": 5}).status, "complete")
+
+
+class BackgroundColourTests(unittest.TestCase):
+    def test_the_fill_is_read_around_the_text_and_not_from_it(self) -> None:
+        image = np.full((IMAGE_H, IMAGE_W, 3), (190, 39, 104), dtype=np.uint8)
+        image[100:140, 100:200] = 255  # the glyphs
+
+        self.assertEqual(background_colour(image, region(100, 100, 200, 140)), (190.0, 39.0, 104.0))
+
+    def test_artwork_and_unusable_boxes_have_no_background(self) -> None:
+        artwork = np.random.default_rng(0).integers(0, 256, (IMAGE_H, IMAGE_W, 3), dtype=np.uint8)
+
+        self.assertIsNone(background_colour(artwork, region(100, 100, 200, 140)))
+        self.assertIsNone(background_colour(artwork, region(IMAGE_W + 5, 10, IMAGE_W + 50, 30)))
 
 
 class PartitionRegionsTests(unittest.TestCase):

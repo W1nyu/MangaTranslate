@@ -13,7 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 import numpy as np
 from PIL import Image, UnidentifiedImageError
 
-from .bubble import partition_regions, to_gray
+from .bubble import background_colour, partition_regions, to_gray
 from .lettering import Lettering, analyze_all
 from .models import (
     Box,
@@ -231,8 +231,11 @@ def translate_image(request: TranslateImageRequest) -> TranslateImageResponse:
         # is translated as one utterance and a slightly weaker line is not silently
         # removed before it can join the surrounding dialogue.
         grouping_started_at = perf_counter()
+        pixels = np.asarray(image)
         grouped = (
-            group_ocr_regions(source_matched)
+            group_ocr_regions(
+                [{**region, "background": background_colour(pixels, region)} for region in source_matched]
+            )
             if request.sourceLanguage in LTR_LINE_GROUPING_LANGUAGES
             else group_vertical_cjk_regions(source_matched)
             if request.sourceLanguage in VERTICAL_CJK_GROUPING_LANGUAGES
@@ -268,7 +271,7 @@ def translate_image(request: TranslateImageRequest) -> TranslateImageResponse:
         ocr_slot.release()
         ocr_acquired = False
         # Runs while the provider is answering, so it adds nothing to the wait.
-        pending_letterings = lettering_pool.submit(analyze_all, np.asarray(image), readable)
+        pending_letterings = lettering_pool.submit(analyze_all, pixels, readable)
 
         translation_started_at = perf_counter()
         translation_slot.acquire()

@@ -165,6 +165,36 @@ class OcrGroupingTests(unittest.TestCase):
 
         self.assertEqual([item["text"] for item in grouped], ["NOT ONLY WAS HE SPANKED FOR PLAYING WITH LYE,"])
 
+    def test_a_sign_right_above_a_bubble_does_not_join_it(self) -> None:
+        # Measured on a neon sign whose letters end 48px above the dialogue.
+        sign = {**region("BAR", 1016, 522, 78, 59), "background": (190.0, 39.0, 104.0)}
+        bubble = [
+            {**region("MOST OF THEM", 967, 629, 187, 27), "background": (255.0, 255.0, 255.0)},
+            {**region("NEVER MEET HER.", 951, 659, 219, 26), "background": (255.0, 255.0, 255.0)},
+        ]
+
+        self.assertEqual(
+            [group["text"] for group in group_ocr_regions([sign, *bubble])], ["BAR", "MOST OF THEM NEVER MEET HER."]
+        )
+
+    def test_a_sign_beside_a_bubble_does_not_join_its_line(self) -> None:
+        sign = {**region("BAR", 10, 20, 40, 20), "background": (190.0, 39.0, 104.0)}
+        line = {**region("COME IN.", 60, 20, 90, 20), "background": (255.0, 255.0, 255.0)}
+
+        self.assertEqual([group["text"] for group in group_ocr_regions([sign, line])], ["BAR", "COME IN."])
+
+    def test_shaded_or_unclear_backgrounds_still_join(self) -> None:
+        # The first two differ as much as lines of one real gradient bubble do.
+        lines = [
+            {**region("OF CERTAIN BEINGS", 20, 20), "background": (120.0, 60.0, 60.0)},
+            {**region("IN THE PAST,", 20, 40), "background": (87.0, 40.0, 40.0)},
+            {**region("PERHAPS?", 20, 60), "background": None},
+        ]
+
+        self.assertEqual(
+            [group["text"] for group in group_ocr_regions(lines)], ["OF CERTAIN BEINGS IN THE PAST, PERHAPS?"]
+        )
+
     def test_a_large_shout_is_not_taken_for_a_sound_effect(self) -> None:
         grouped = group_ocr_regions([region("CALM DOWN, WOULD YOU?", 20, 10, 200, 20), region("NO!!", 300, 200, 160, 80, 0.97)])
 

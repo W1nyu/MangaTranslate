@@ -50,6 +50,7 @@ Set-Location local-server; .\.venv\Scripts\python.exe -m unittest discover -s te
 
 - `local-server/app/models.py`를 고치면 `scripts/export_api_types.py`로 확장 쪽 타입을 다시 만든다.
 - 인식, 덮기, 속도를 고치면 `scripts/bench_samples.py`로 실제 화면에서 전후를 잰다. `--translate`는 DeepL 무료 한도를 쓰므로 꼭 필요할 때만 붙인다.
+- 한글이 든 `.ps1` 파일은 BOM이 있는 UTF-8로 저장한다. 없으면 Windows PowerShell 5.1에서 글자가 깨진다.
 - 새 파일을 배포본에 넣으려면 `scripts/package_release.py`의 목록에 추가한다.
 - 버전은 `extension/manifest.json`(두 곳), `local-server/app/main.py`, `package.json`, `package-lock.json`을 함께 올린다.
 - 푸시와 릴리스는 사용자에게 먼저 묻는다.
@@ -57,7 +58,6 @@ Set-Location local-server; .\.venv\Scripts\python.exe -m unittest discover -s te
 ## 남은 일
 
 - 실제 웹툰 사이트와 새 PC 설치에서 0.8.0을 확인하지 않았다.
-- `local-server/scripts/bootstrap.ps1`에 BOM이 없어 Windows PowerShell 5.1에서 한글 안내가 깨진다.
 - 글자에서 260px 넘게 이어지는 큰 말풍선은 경계를 찾지 못한다(`MAX_EXPAND_PX`).
 - 새로 나온 띠보다 큰 말풍선은 전체 화면을 다시 읽을 때까지 잘린 것으로 남을 수 있다.
 - 페이지 안에서 따로 스크롤되는 뷰어에서는, 그림에 고정되지 않은 번역이 다음 읽기까지 사라진다.

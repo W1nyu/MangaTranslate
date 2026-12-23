@@ -1,3 +1,4 @@
+import codecs
 import tempfile
 import unittest
 from pathlib import Path
@@ -34,6 +35,15 @@ class ReleaseSafetyTests(unittest.TestCase):
         self.assertEqual(modules, {name for name in server if name.startswith("app/")})
         for name in server:
             self.assertTrue((app / name).is_file(), name)
+
+    def test_powershell_scripts_can_be_read_by_windows_powershell(self):
+        # Without a BOM, Windows PowerShell 5.1 reads a script in the system code
+        # page and garbles every Korean message.
+        _, server = package_release.release_files()
+        for name in server:
+            if name.endswith(".ps1"):
+                data = (package_release.ROOT / "local-server" / name).read_bytes()
+                self.assertTrue(data.isascii() or data.startswith(codecs.BOM_UTF8), name)
 
 
 if __name__ == "__main__":

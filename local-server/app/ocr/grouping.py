@@ -6,6 +6,24 @@ from statistics import median
 from typing import Any
 
 
+# Lines of one bubble share its fill: on real captures their backgrounds differ
+# by up to 33 of 255, and a shop sign right above a bubble by 216.
+MAX_BACKGROUND_DIFFERENCE = 96
+
+
+def _on_different_backgrounds(first: dict[str, Any], second: dict[str, Any]) -> bool:
+    """Whether two lines are set on clearly different colours.
+
+    Geometry alone cannot tell a sign from the bubble it nearly touches. A line
+    without one clear background never counts as different, so an uncertain
+    case still joins.
+    """
+    one, other = first.get("background"), second.get("background")
+    if one is None or other is None:
+        return False
+    return max(abs(a - b) for a, b in zip(one, other)) > MAX_BACKGROUND_DIFFERENCE
+
+
 def _same_visual_line_score(
     first: dict[str, float | str], second: dict[str, float | str]
 ) -> float | None:
@@ -85,7 +103,8 @@ def _merge_same_visual_line_fragments(
 
     for first_index, first in enumerate(lines):
         for second_index in range(first_index + 1, len(lines)):
-            if _same_visual_line_score(first, lines[second_index]) is not None:
+            second = lines[second_index]
+            if not _on_different_backgrounds(first, second) and _same_visual_line_score(first, second) is not None:
                 union(first_index, second_index)
 
     components: dict[int, list[dict[str, float | str | int]]] = {}
@@ -122,6 +141,9 @@ def _merge_same_visual_line_fragments(
                 "text": " ".join(str(member["text"]) for member in members),
                 "confidence": confidence,
                 "original_index": min(int(member["original_index"]) for member in members),
+                "background": next(
+                    (member["background"] for member in members if member["background"] is not None), None
+                ),
             }
         )
 
@@ -316,6 +338,8 @@ def _merge_interleaved_rows(groups: list[dict[str, Any]]) -> list[dict[str, Any]
             for target_index, target_group in enumerate(groups):
                 if target_index == candidate_index or len(target_group["lines"]) < 2:
                     continue
+                if _on_different_backgrounds(target_group["last"], candidate):
+                    continue
                 score = _interleaved_row_score(target_group, candidate)
                 if score is not None:
                     candidates.append((score, target_index, candidate_index))
@@ -372,6 +396,9 @@ def group_ocr_regions(regions: list[dict[str, float | str]]) -> list[dict[str, f
     model receives one continuous wrapped utterance. The bounding box encloses every
     member line; confidence is an area-weighted mean, rather than discarding a
     slightly lower-confidence line before it can join its bubble.
+
+    A line may carry the ``background`` colour it is set on, or None. Lines on
+    clearly different backgrounds are never joined.
     """
     lines: list[dict[str, float | str | int]] = []
     for original_index, region in enumerate(regions):
@@ -402,6 +429,7 @@ def group_ocr_regions(regions: list[dict[str, float | str]]) -> list[dict[str, f
                 "text": text,
                 "confidence": confidence,
                 "original_index": original_index,
+                "background": region.get("background"),
             }
         )
 
@@ -420,6 +448,8 @@ def group_ocr_regions(regions: list[dict[str, float | str]]) -> list[dict[str, f
     for line in lines:
         candidates: list[tuple[float, int]] = []
         for group_index, group in enumerate(groups):
+            if _on_different_backgrounds(group["last"], line):
+                continue
             score = _stacked_line_score(group["last"], line)
             if score is not None:
                 candidates.append((score, group_index))
