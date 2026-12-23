@@ -68,7 +68,11 @@ def main() -> int:
     parser.add_argument("--repeat", type=int, default=3, help="readings per image; the median time is kept")
     args = parser.parse_args()
 
-    paths = sorted(path for path in args.samples.glob("*") if path.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"})
+    paths = sorted(
+        (path for path in args.samples.glob("*") if path.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"}),
+        # Reading order, so earlier screens are the context of later ones.
+        key=lambda path: (len(path.stem), path.stem),
+    )
     if not paths:
         print(f"{args.samples}에 비교할 화면이 없습니다.", file=sys.stderr)
         return 1

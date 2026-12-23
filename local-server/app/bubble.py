@@ -9,9 +9,10 @@ Two problems this solves for the reader:
 
 Both are decided from the captured pixels: a speech bubble is usually a light
 fill enclosing dark text, but webtoons also use black/dark caption boxes with
-white lettering. If that fill runs off the edge of the captured image, the
-bubble is cut and the region is left for a later capture that contains all of
-it. The checks are deliberately conservative - an inconclusive region is kept,
+white lettering, and set narration straight on a white or black page. A fill
+that runs off the capture is no reason to wait as long as the sentence is all
+there: only text close enough to the edge that another line or word could lie
+beyond it is left for a later capture. The checks are deliberately conservative - an inconclusive region is kept,
 because dropping real dialogue is worse than tolerating an occasional stray
 patch.
 """
@@ -59,6 +60,20 @@ EDGE_GUTTER_PX = 3
 # real boundary shows up as consecutive failing lines. Requiring a streak keeps
 # one stray glyph row from ending the search.
 BOUNDARY_STREAK_PX = 2
+
+# How much of the ring around a text box must have one colour. Lettering on
+# artwork, such as a watermark or a sound effect, sits on whatever is drawn
+# there; the ring around dialogue is bubble.
+MIN_SURROUND_FLATNESS = 0.8
+SURROUND_DIFFERENCE = 55
+SURROUND_RING_PX = 8
+
+# Text is whole when the next line, or word, would already show in the space
+# left before the capture edge. These are the parts of a line height that have
+# to be free for that: half a line past the usual gap below or above, and a
+# word space plus half a letter to the side.
+VISIBLE_LINE_RATIO = 0.5
+VISIBLE_WORD_RATIO = 0.9
 
 EDGES = ("left", "top", "right", "bottom")
 
@@ -165,6 +180,36 @@ def _fill_tolerance(gray: np.ndarray, box: tuple[int, int, int, int]) -> float:
     return float(min(MAX_FILL_TOLERANCE, max(FILL_TOLERANCE, adaptive)))
 
 
+def _surround_flatness(gray: np.ndarray, box: tuple[int, int, int, int]) -> float:
+    """The share of the ring around a text box that is one colour."""
+    left, top, right, bottom = box
+    height, width = gray.shape[:2]
+    outer_left, outer_top = max(0, left - SURROUND_RING_PX), max(0, top - SURROUND_RING_PX)
+    outer = gray[outer_top:min(height, bottom + SURROUND_RING_PX), outer_left:min(width, right + SURROUND_RING_PX)]
+    ring = np.ones(outer.shape, dtype=bool)
+    ring[top - outer_top:bottom - outer_top, left - outer_left:right - outer_left] = False
+    samples = outer[ring].astype(np.int16)
+    if not samples.size:
+        return 1.0
+    return float(np.mean(np.abs(samples - np.median(samples)) <= SURROUND_DIFFERENCE))
+
+
+def _cut_edges(region: Any, box: tuple[int, int, int, int], size: tuple[int, int]) -> tuple[str, ...]:
+    """The capture edges so close that part of the utterance may lie beyond them."""
+    left, top, right, bottom = box
+    width, height = size
+    lines = sorted(region.get("lines") or [region], key=lambda line: float(line["y"]))
+    line_height = float(np.median([float(line["height"]) for line in lines]))
+    leading = 0.25 * line_height
+    if len(lines) > 1:
+        steps = np.diff([float(line["y"]) + float(line["height"]) / 2 for line in lines])
+        leading = max(0.0, float(np.median(steps)) - line_height)
+    beside = VISIBLE_WORD_RATIO * line_height
+    beyond = leading + VISIBLE_LINE_RATIO * line_height
+    space = {"left": (left, beside), "top": (top, beyond), "right": (width - right, beside), "bottom": (height - bottom, beyond)}
+    return tuple(edge for edge in EDGES if space[edge][0] < space[edge][1])
+
+
 def _outward_run(ratios: np.ndarray) -> int:
     """How many lines, counting outward from the text, are still bubble fill.
 
@@ -229,6 +274,15 @@ def _expand(fill: np.ndarray, box: tuple[int, int, int, int], budget: int) -> di
     return outcome
 
 
+def _artwork_lines(gray: np.ndarray, lines: Sequence[Any]) -> bool:
+    """Whether most of an utterance is lettered straight onto the artwork."""
+    height, width = gray.shape[:2]
+    boxes = [box for box in (_region_box(line, width, height) for line in lines) if box is not None]
+    if not boxes:
+        return False
+    return float(np.median([_surround_flatness(gray, box) for box in boxes])) < MIN_SURROUND_FLATNESS
+
+
 def analyze_bubble(gray: np.ndarray, region: Any) -> BubbleAnalysis:
     """Classify one OCR region against the grayscale capture it came from."""
     height, width = gray.shape[:2]
@@ -246,6 +300,9 @@ def analyze_bubble(gray: np.ndarray, region: Any) -> BubbleAnalysis:
     if touching:
         # The recognised text itself runs off the capture, so the words are cut.
         return BubbleAnalysis("clipped", touching)
+
+    if region.get("lines") and _artwork_lines(gray, region["lines"]):
+        return BubbleAnalysis("absent")
 
     fill_value = _fill_value(gray, box)
     dark_ink_ratio, light_ink_ratio = _ink_ratios(gray, box, fill_value)
@@ -272,11 +329,12 @@ def analyze_bubble(gray: np.ndarray, region: Any) -> BubbleAnalysis:
     budget = int(max(MIN_EXPAND_PX, min(MAX_EXPAND_PX, 0.9 * max(right - left, bottom - top))))
     outcome = _expand(fill, box, budget)
 
-    edges = tuple(edge for edge in EDGES if outcome[edge] == "border")
     if fill_kind == "mid" and not any(value == "blocked" for value in outcome.values()):
         # A uniform medium-toned piece of artwork has no caption outline. Do
         # not accept it solely because it happened to contain dark pixels.
         return BubbleAnalysis("absent")
+    near = _cut_edges(region, box, (width, height))
+    edges = tuple(edge for edge in near if outcome[edge] == "border")
     if edges:
         return BubbleAnalysis("clipped", edges)
     return BubbleAnalysis("complete")

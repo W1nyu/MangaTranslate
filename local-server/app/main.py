@@ -9,13 +9,17 @@ from time import perf_counter
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+import numpy as np
 from PIL import Image, UnidentifiedImageError
 
 from .bubble import partition_regions, to_gray
+from .lettering import Lettering, analyze_all
 from .models import (
+    Box,
     IncompleteRegion,
     PaidUsageSnapshot,
     ProcessingTimings,
+    RegionLettering,
     TranslateImageRequest,
     TranslateImageResponse,
     TranslationRegion,
@@ -31,6 +35,7 @@ from .ocr import (
     filter_regions_by_source_language,
     group_ocr_regions,
     group_vertical_cjk_regions,
+    is_web_address,
     normalize_ocr_text_for_translation,
 )
 from .translation import TranslationRuntimeError, TranslationService
@@ -104,6 +109,20 @@ def decode_image(data_url: str) -> Image.Image:
 def _elapsed_ms(started_at: float) -> float:
     """Return a compact, non-negative duration suitable for API diagnostics."""
     return round(max(0.0, (perf_counter() - started_at) * 1_000), 1)
+
+
+def region_lettering(lettering: Lettering) -> RegionLettering:
+    left, top, width, height = lettering.room
+    return RegionLettering(
+        image=lettering.image,
+        x=lettering.x,
+        y=lettering.y,
+        width=lettering.width,
+        height=lettering.height,
+        color=lettering.color,
+        fontSize=lettering.font_size,
+        room=Box(x=left, y=top, width=width, height=height),
+    )
 
 
 @app.get("/health")
@@ -200,7 +219,11 @@ def translate_image(request: TranslateImageRequest) -> TranslateImageResponse:
         # not become part of an otherwise valid wrapped speech bubble.  The
         # helper is intentionally conservative and retains short/ambiguous text.
         filter_started_at = perf_counter()
-        source_matched = filter_regions_by_source_language(recognized, request.sourceLanguage)
+        source_matched = [
+            region
+            for region in filter_regions_by_source_language(recognized, request.sourceLanguage)
+            if not is_web_address(str(region["text"]))
+        ]
         filter_ms = _elapsed_ms(filter_started_at)
         # PaddleOCR emits a region per text line. Group first so a wrapped bubble
         # is translated as one utterance and a slightly weaker line is not silently
@@ -238,11 +261,15 @@ def translate_image(request: TranslateImageRequest) -> TranslateImageResponse:
         # keeps what OCR actually read.
         texts = [normalize_ocr_text_for_translation(str(region["text"]), request.sourceLanguage) for region in readable]
 
-        translation_started_at = perf_counter()
         # Release the CPU/model slot before waiting for a network provider.
         # A later screenshot can now run OCR while this one is in flight.
         ocr_slot.release()
         ocr_acquired = False
+        lettering_started_at = perf_counter()
+        letterings = analyze_all(np.asarray(image), readable)
+        lettering_ms = _elapsed_ms(lettering_started_at)
+
+        translation_started_at = perf_counter()
         translation_slot.acquire()
         translation_acquired = True
         try:
@@ -269,8 +296,11 @@ def translate_image(request: TranslateImageRequest) -> TranslateImageResponse:
                 text=str(region["text"]),
                 translation=translation,
                 confidence=float(region["confidence"]),
+                lettering=lettering and region_lettering(lettering),
             )
-            for region, translation in zip(readable, translation_result.translations, strict=True)
+            for region, translation, lettering in zip(
+                readable, translation_result.translations, letterings, strict=True
+            )
         ]
         response_build_ms = _elapsed_ms(response_build_started_at)
         stage_timings = {
@@ -280,6 +310,7 @@ def translate_image(request: TranslateImageRequest) -> TranslateImageResponse:
             "grouping": grouping_ms,
             "confidenceFilter": confidence_filter_ms,
             "bubbleFilter": bubble_filter_ms,
+            "lettering": lettering_ms,
             "translation": translation_ms,
             "responseBuild": response_build_ms,
         }
@@ -301,6 +332,7 @@ def translate_image(request: TranslateImageRequest) -> TranslateImageResponse:
             groupedRegionCount=len(grouped),
             translatedRegionCount=len(regions),
             bubbleFilterMs=bubble_filter_ms,
+            letteringMs=lettering_ms,
             clippedRegionCount=len(clipped),
             bubblelessRegionCount=bubbleless,
         )

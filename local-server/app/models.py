@@ -62,14 +62,35 @@ class WarmupRequest(BaseModel):
     allowPaidFallback: bool = False
 
 
-class TranslationRegion(BaseModel):
+class Box(BaseModel):
+    """A rectangle in pixels of the captured image."""
+
     x: float
     y: float
     width: float
     height: float
+
+
+class RegionLettering(Box):
+    """How to replace the original lettering of one region.
+
+    The box is where ``image`` goes. It is transparent except for the glyphs,
+    which it repaints in the bubble's own colour.
+    """
+
+    image: str
+    #: ``#rrggbb`` of the original letters.
+    color: str
+    fontSize: float
+    #: How far the translation may spread without leaving the bubble.
+    room: Box
+
+
+class TranslationRegion(Box):
     text: str
     translation: str
     confidence: float
+    lettering: RegionLettering | None = None
 
 
 class IncompleteRegion(BaseModel):
@@ -110,6 +131,7 @@ class ProcessingTimings(BaseModel):
     groupedRegionCount: int
     translatedRegionCount: int
     bubbleFilterMs: float = 0.0
+    letteringMs: float = 0.0
     #: Regions held back because their bubble was cut off by the capture edge.
     clippedRegionCount: int = 0
     #: Regions dropped because no speech bubble encloses them.

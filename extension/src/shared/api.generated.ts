@@ -31,6 +31,24 @@ export interface WarmupRequest {
   allowPaidFallback?: boolean;
 }
 
+export interface Box {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface RegionLettering {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  image: string;
+  color: string;
+  fontSize: number;
+  room: Box;
+}
+
 export interface TranslationRegion {
   x: number;
   y: number;
@@ -39,6 +57,7 @@ export interface TranslationRegion {
   text: string;
   translation: string;
   confidence: number;
+  lettering: RegionLettering | null;
 }
 
 export interface IncompleteRegion {
@@ -66,6 +85,7 @@ export interface ProcessingTimings {
   groupedRegionCount: number;
   translatedRegionCount: number;
   bubbleFilterMs: number;
+  letteringMs: number;
   clippedRegionCount: number;
   bubblelessRegionCount: number;
 }

@@ -153,6 +153,23 @@ class OcrGroupingTests(unittest.TestCase):
             ["QUEST COMPLETE! REWARD: 500 GOLD.", "NO WAY... IS THAT REALLY HIM?"],
         )
 
+    def test_a_sound_effect_next_to_narration_does_not_join_it(self) -> None:
+        # Measured on a real capture: a hand-drawn effect read as "all".
+        grouped = group_ocr_regions(
+            [
+                region("NOT ONLY WAS HE SPANKED", 100, 40, 520, 60, 1.0),
+                region("FOR PLAYING WITH LYE,", 130, 107, 470, 60, 0.99),
+                region("all", 112, 180, 212, 177, 0.34),
+            ]
+        )
+
+        self.assertEqual([item["text"] for item in grouped], ["NOT ONLY WAS HE SPANKED FOR PLAYING WITH LYE,"])
+
+    def test_a_large_shout_is_not_taken_for_a_sound_effect(self) -> None:
+        grouped = group_ocr_regions([region("CALM DOWN, WOULD YOU?", 20, 10, 200, 20), region("NO!!", 300, 200, 160, 80, 0.97)])
+
+        self.assertIn("NO!!", [item["text"] for item in grouped])
+
     def test_confident_short_line_still_joins_its_bubble(self) -> None:
         grouped = group_ocr_regions([region("WHAT DID YOU SAY", 20, 10, 160), region("?!", 90, 32, 18, 18, 0.9)])
 
@@ -331,6 +348,8 @@ class TranslateImageGroupingTests(unittest.TestCase):
             5.002,
             6.0,
             6.001,
+            6.5,
+            6.520,
             7.0,
             7.800,
             8.0,
@@ -361,6 +380,7 @@ class TranslateImageGroupingTests(unittest.TestCase):
         self.assertEqual(timings.groupingMs, 6.0)
         self.assertEqual(timings.confidenceFilterMs, 2.0)
         self.assertEqual(timings.bubbleFilterMs, 1.0)
+        self.assertEqual(timings.letteringMs, 20.0)
         self.assertEqual(timings.translationMs, 800.0)
         self.assertEqual(timings.responseBuildMs, 10.0)
         self.assertEqual(timings.totalMs, 9000.0)
@@ -430,6 +450,7 @@ class TranslateImageGroupingTests(unittest.TestCase):
         recognized = [
             region("Hello, this is a test.", 10, 10),
             region("안녕하세요", 10, 40),
+            region("SOMESCANS.COM", 10, 70),
         ]
 
         with (

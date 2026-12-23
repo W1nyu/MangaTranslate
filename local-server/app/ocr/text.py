@@ -39,7 +39,38 @@ _FOLLOWS_PRONOUN_I = frozenset({
 })
 
 
+# Hand-lettered capitals: a U whose bowl is thin is read as LI, so BECAUSE
+# becomes BECALISE. "LI" is common in real words, so only spellings no English
+# word has are repaired.
+_SPLIT_U_PATTERNS = tuple(
+    (re.compile(pattern), replacement)
+    for pattern, replacement in (
+        (r"(?<!P)OLIS$", "OUS"),
+        (r"OLI(?=R|LD|GH|ND|NT|T$|$)", "OU"),
+        (r"(?<=^BECA)LI(?=SE)|(?<=^CA)LI(?=SE)|(?<=^PA)LI(?=SE)", "U"),
+        (r"(?<=^[DHJMNQRTVW])LI", "U"),
+        (r"(?<=Q)LI", "U"),
+        (r"^BLIT$", "BUT"),
+        (r"^PLIT$", "PUT"),
+        (r"^LI(?=NTIL|NDER|NLESS|NIVERS|NLIKE)", "U"),
+    )
+)
+
+
+def _repair_split_u(word: str) -> str:
+    if "LI" not in word or not word.isupper():
+        return word
+    stem, *rest = re.split(r"(?=['’])", word, maxsplit=1)
+    for pattern, replacement in _SPLIT_U_PATTERNS:
+        stem = pattern.sub(replacement, stem)
+    return stem + "".join(rest)
+
+
 def _repair_ocr_word(word: str) -> str:
+    return _repair_split_u(_repair_confused_digits(word))
+
+
+def _repair_confused_digits(word: str) -> str:
     contraction = _STANDALONE_I_CONTRACTION_PATTERN.match(word)
     if contraction:
         return "I" + contraction.group(1)
@@ -86,6 +117,14 @@ def normalize_ocr_text_for_translation(text: str, source_language: str) -> str:
         cursor = match.end()
     pieces.append(text[cursor:])
     return "".join(pieces)
+
+
+# A scan site's watermark: a line that is, or contains, a web address.
+_WEB_ADDRESS_PATTERN = re.compile(r"\b[A-Z0-9-]{3,}(?:\s?\.\s?(?:COM|NET|ORG)|\.(?:IO|GG|CC|XYZ))\b", re.IGNORECASE)
+
+
+def is_web_address(text: str) -> bool:
+    return bool(_WEB_ADDRESS_PATTERN.search(text))
 
 
 def normalized_region_text(value: object) -> str:

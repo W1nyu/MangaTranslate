@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+from statistics import median
 from typing import Any
 
 
@@ -342,11 +343,25 @@ def _merge_interleaved_rows(groups: list[dict[str, Any]]) -> list[dict[str, Any]
 # wrapped line has more characters or a confident read, so it still joins.
 NOISE_FRAGMENT_MAX_CHARACTERS = 2
 NOISE_FRAGMENT_MAX_CONFIDENCE = 0.5
+# A hand-drawn sound effect is read as a few unlikely letters several times the
+# size of the dialogue.
+SOUND_EFFECT_MAX_CHARACTERS = 4
+SOUND_EFFECT_MAX_CONFIDENCE = 0.75
+SOUND_EFFECT_MIN_HEIGHT_RATIO = 2.5
 
 
 def _is_noise_fragment(text: str, confidence: float) -> bool:
     characters = sum(1 for character in text if character.isalnum())
     return characters <= NOISE_FRAGMENT_MAX_CHARACTERS and confidence < NOISE_FRAGMENT_MAX_CONFIDENCE
+
+
+def _is_sound_effect(line: dict[str, float | str | int], dialogue_height: float) -> bool:
+    characters = sum(1 for character in str(line["text"]) if character.isalnum())
+    return (
+        characters <= SOUND_EFFECT_MAX_CHARACTERS
+        and float(line["confidence"]) < SOUND_EFFECT_MAX_CONFIDENCE
+        and float(line["height"]) >= dialogue_height * SOUND_EFFECT_MIN_HEIGHT_RATIO
+    )
 
 
 def group_ocr_regions(regions: list[dict[str, float | str]]) -> list[dict[str, float | str]]:
@@ -389,6 +404,11 @@ def group_ocr_regions(regions: list[dict[str, float | str]]) -> list[dict[str, f
                 "original_index": original_index,
             }
         )
+
+    sure = [float(line["height"]) for line in lines if float(line["confidence"]) >= SOUND_EFFECT_MAX_CONFIDENCE]
+    if sure:
+        dialogue_height = median(sure)
+        lines = [line for line in lines if not _is_sound_effect(line, dialogue_height)]
 
     # First reconstruct one visual line if detector geometry split it into
     # pieces.  This is crucial for a wrapped sentence such as
@@ -442,6 +462,7 @@ def group_ocr_regions(regions: list[dict[str, float | str]]) -> list[dict[str, f
                 "height": bottom - top,
                 "text": " ".join(str(member["text"]) for member in members),
                 "confidence": confidence,
+                "lines": [{key: float(member[key]) for key in ("x", "y", "width", "height")} for member in members],
             }
         )
     return grouped

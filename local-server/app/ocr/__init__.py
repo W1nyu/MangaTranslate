@@ -24,6 +24,7 @@ from .source_filter import (
     is_probably_source_language,
 )
 from .text import (
+    is_web_address,
     normalize_ocr_text_for_translation,
 )
 
@@ -42,5 +43,6 @@ __all__ = [
     "group_ocr_regions",
     "group_vertical_cjk_regions",
     "is_probably_source_language",
+    "is_web_address",
     "normalize_ocr_text_for_translation",
 ]
