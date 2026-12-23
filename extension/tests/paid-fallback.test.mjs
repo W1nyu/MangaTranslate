@@ -1,17 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { loadSharedScript } from "./helpers.mjs";
-
-loadSharedScript("shared/defaults.js");
-const {
+import {
   DEFAULT_SETTINGS,
   TRANSLATION_PROVIDER_OPTIONS,
   translationProviderLabel,
   isPaidTranslationProvider,
   formatCharacterCount,
   normalizeScanDelay
-} = globalThis.WebtoonTranslator;
+} from "../src/shared/settings.ts";
 
 test("spending money is off until the reader turns it on", () => {
   assert.equal(DEFAULT_SETTINGS.allowPaidFallback, false);
@@ -24,9 +21,9 @@ test("a paid engine is never offered in the engine dropdown", () => {
 });
 
 test("an engine that answered can still be named even when it is a paid one", () => {
-  assert.equal(translationProviderLabel("deepl_pro"), "DeepL API Pro (유료)");
-  assert.equal(translationProviderLabel("azure_paid"), "Azure Translator (유료)");
-  assert.equal(translationProviderLabel("deepl"), "DeepL API Free");
+  assert.equal(translationProviderLabel("deepl_pro"), "DeepL 유료");
+  assert.equal(translationProviderLabel("azure_paid"), "Azure 유료");
+  assert.equal(translationProviderLabel("deepl"), "DeepL");
   // An unknown code from a newer server falls through to itself rather than
   // rendering "undefined" over the comic.
   assert.equal(translationProviderLabel("something-new"), "something-new");

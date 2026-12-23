@@ -1,16 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { loadSharedScript } from "./helpers.mjs";
-
-loadSharedScript("shared/defaults.js");
-const {
+import {
   DEFAULT_SETTINGS,
   normalizeScanDelay,
   normalizeMinConfidence,
   normalizeServerUrl,
   validateServerUrl
-} = globalThis.WebtoonTranslator;
+} from "../src/shared/settings.ts";
 
 test("the page must sit still for about half a second before a scan", () => {
   assert.equal(DEFAULT_SETTINGS.scanDelay, 500);

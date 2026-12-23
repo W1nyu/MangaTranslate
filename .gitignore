@@ -1,5 +1,4 @@
 .venv/
-.argos/
 .env
 .env.*
 !.env.example
@@ -12,7 +11,7 @@ __pycache__/
 .pytest_cache/
 .mypy_cache/
 .DS_Store
-# Working notes for the coding agent, not part of the project.
-HANDOFF.md
-.agents/
 dist/
+# Real webtoon captures for before/after comparison. Never commit or ship.
+samples/
+node_modules/

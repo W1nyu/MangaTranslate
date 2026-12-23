@@ -3,19 +3,24 @@ from __future__ import annotations
 import base64
 import binascii
 import logging
+from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
 from threading import BoundedSemaphore
 from time import perf_counter
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+import numpy as np
 from PIL import Image, UnidentifiedImageError
 
 from .bubble import partition_regions, to_gray
+from .lettering import Lettering, analyze_all
 from .models import (
+    Box,
     IncompleteRegion,
     PaidUsageSnapshot,
     ProcessingTimings,
+    RegionLettering,
     TranslateImageRequest,
     TranslateImageResponse,
     TranslationRegion,
@@ -31,6 +36,7 @@ from .ocr import (
     filter_regions_by_source_language,
     group_ocr_regions,
     group_vertical_cjk_regions,
+    is_web_address,
     normalize_ocr_text_for_translation,
 )
 from .translation import TranslationRuntimeError, TranslationService
@@ -39,7 +45,7 @@ from .translation import TranslationRuntimeError, TranslationService
 MAX_IMAGE_BYTES = 20_000_000
 MAX_IMAGE_EDGE = 8_000
 MAX_IMAGE_PIXELS = 24_000_000
-APP_VERSION = "0.7.0"
+APP_VERSION = "0.8.0"
 # We inspect image dimensions before decoding pixels, rather than relying on
 # Pillow's warning-only decompression-bomb threshold.
 Image.MAX_IMAGE_PIXELS = None
@@ -50,6 +56,7 @@ translation_service = TranslationService()
 # finished; a slow provider must not stop the next viewport from being read.
 ocr_slot = BoundedSemaphore(value=1)
 translation_slot = BoundedSemaphore(value=3)
+lettering_pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="lettering")
 logger = logging.getLogger("uvicorn.error")
 
 app = FastAPI(
@@ -104,6 +111,20 @@ def decode_image(data_url: str) -> Image.Image:
 def _elapsed_ms(started_at: float) -> float:
     """Return a compact, non-negative duration suitable for API diagnostics."""
     return round(max(0.0, (perf_counter() - started_at) * 1_000), 1)
+
+
+def region_lettering(lettering: Lettering) -> RegionLettering:
+    left, top, width, height = lettering.room
+    return RegionLettering(
+        image=lettering.image,
+        x=lettering.x,
+        y=lettering.y,
+        width=lettering.width,
+        height=lettering.height,
+        color=lettering.color,
+        fontSize=lettering.font_size,
+        room=Box(x=left, y=top, width=width, height=height),
+    )
 
 
 @app.get("/health")
@@ -200,7 +221,11 @@ def translate_image(request: TranslateImageRequest) -> TranslateImageResponse:
         # not become part of an otherwise valid wrapped speech bubble.  The
         # helper is intentionally conservative and retains short/ambiguous text.
         filter_started_at = perf_counter()
-        source_matched = filter_regions_by_source_language(recognized, request.sourceLanguage)
+        source_matched = [
+            region
+            for region in filter_regions_by_source_language(recognized, request.sourceLanguage)
+            if not is_web_address(str(region["text"]))
+        ]
         filter_ms = _elapsed_ms(filter_started_at)
         # PaddleOCR emits a region per text line. Group first so a wrapped bubble
         # is translated as one utterance and a slightly weaker line is not silently
@@ -238,11 +263,14 @@ def translate_image(request: TranslateImageRequest) -> TranslateImageResponse:
         # keeps what OCR actually read.
         texts = [normalize_ocr_text_for_translation(str(region["text"]), request.sourceLanguage) for region in readable]
 
-        translation_started_at = perf_counter()
         # Release the CPU/model slot before waiting for a network provider.
         # A later screenshot can now run OCR while this one is in flight.
         ocr_slot.release()
         ocr_acquired = False
+        # Runs while the provider is answering, so it adds nothing to the wait.
+        pending_letterings = lettering_pool.submit(analyze_all, np.asarray(image), readable)
+
+        translation_started_at = perf_counter()
         translation_slot.acquire()
         translation_acquired = True
         try:
@@ -259,6 +287,10 @@ def translate_image(request: TranslateImageRequest) -> TranslateImageResponse:
             raise HTTPException(status_code=503, detail=str(error)) from error
         translation_ms = _elapsed_ms(translation_started_at)
 
+        lettering_started_at = perf_counter()
+        letterings = pending_letterings.result()
+        lettering_ms = _elapsed_ms(lettering_started_at)
+
         response_build_started_at = perf_counter()
         regions = [
             TranslationRegion(
@@ -269,8 +301,11 @@ def translate_image(request: TranslateImageRequest) -> TranslateImageResponse:
                 text=str(region["text"]),
                 translation=translation,
                 confidence=float(region["confidence"]),
+                lettering=lettering and region_lettering(lettering),
             )
-            for region, translation in zip(readable, translation_result.translations, strict=True)
+            for region, translation, lettering in zip(
+                readable, translation_result.translations, letterings, strict=True
+            )
         ]
         response_build_ms = _elapsed_ms(response_build_started_at)
         stage_timings = {
@@ -281,6 +316,7 @@ def translate_image(request: TranslateImageRequest) -> TranslateImageResponse:
             "confidenceFilter": confidence_filter_ms,
             "bubbleFilter": bubble_filter_ms,
             "translation": translation_ms,
+            "lettering": lettering_ms,
             "responseBuild": response_build_ms,
         }
         slowest_stage, slowest_stage_ms = max(stage_timings.items(), key=lambda item: item[1])
@@ -301,6 +337,7 @@ def translate_image(request: TranslateImageRequest) -> TranslateImageResponse:
             groupedRegionCount=len(grouped),
             translatedRegionCount=len(regions),
             bubbleFilterMs=bubble_filter_ms,
+            letteringMs=lettering_ms,
             clippedRegionCount=len(clipped),
             bubblelessRegionCount=bubbleless,
         )

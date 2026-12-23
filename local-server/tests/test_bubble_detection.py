@@ -131,13 +131,19 @@ class BubbleAnalysisTests(unittest.TestCase):
 
         self.assertEqual(analyze_bubble(image, region(160, 150, 420, 250)).status, "complete")
 
-    def test_dark_caption_running_to_the_capture_edge_is_deferred(self) -> None:
+    def test_narration_on_a_page_wide_fill_is_complete(self) -> None:
         image = canvas(background=DARK_FILL)
         draw_light_text(image, 160, 150, 420, 250)
 
-        analysis = analyze_bubble(image, region(160, 150, 420, 250))
+        self.assertEqual(analyze_bubble(image, region(160, 150, 420, 250)).status, "complete")
+
+    def test_narration_is_deferred_when_another_line_could_lie_beyond_the_edge(self) -> None:
+        image = canvas(background=DARK_FILL)
+        draw_light_text(image, 160, 20, 420, 120)
+
+        analysis = analyze_bubble(image, region(160, 20, 420, 120))
         self.assertEqual(analysis.status, "clipped")
-        self.assertIn("top", analysis.edges)
+        self.assertEqual(analysis.edges, ("top",))
 
     def test_mid_tone_caption_box_with_dark_text_is_complete(self) -> None:
         image = canvas(background=40)

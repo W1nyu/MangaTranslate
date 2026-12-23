@@ -1,20 +1,9 @@
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import * as coverage from "../src/shared/coverage.ts";
+import * as geometry from "../src/shared/geometry.ts";
+import * as merge from "../src/shared/region-merge.ts";
+import * as text from "../src/shared/region-text.ts";
 
-const extensionRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
-
-// The shared browser modules are classic IIFE scripts that publish onto
-// globalThis, matching how `background.js` injects them. Evaluating the file
-// verbatim keeps the browser sources free of any test-only export shim.
-export function loadSharedScript(relativePath) {
-  const source = readFileSync(join(extensionRoot, relativePath), "utf8");
-  new Function(source)();
-}
-
-loadSharedScript("shared/regions.js");
-
-export const regions = globalThis.WebtoonRegions;
+export const regions = { ...geometry, ...text, ...merge, ...coverage };
 
 let sequence = 0;
 

@@ -1,4 +1,4 @@
-"""Local runtime paths shared by the server and model installation scripts."""
+"""Local settings for the server process."""
 from __future__ import annotations
 
 import os
@@ -6,7 +6,6 @@ from pathlib import Path
 
 
 LOCAL_SERVER_ROOT = Path(__file__).resolve().parents[1]
-ARGOS_ROOT = LOCAL_SERVER_ROOT / ".argos"
 
 
 def load_local_env(path: Path | None = None) -> None:
@@ -24,8 +23,7 @@ def load_local_env(path: Path | None = None) -> None:
     try:
         lines = env_path.read_text(encoding="utf-8-sig").splitlines()
     except OSError:
-        # A missing/unreadable optional config file must not prevent the offline
-        # Argos mode from starting.
+        # An unreadable optional file must not keep the server from starting.
         return
 
     for raw_line in lines:
@@ -42,19 +40,3 @@ def load_local_env(path: Path | None = None) -> None:
         if len(value) >= 2 and value[0] == value[-1] and value[0] in {"'", '"'}:
             value = value[1:-1]
         os.environ.setdefault(key, value)
-
-
-def configure_local_runtime() -> None:
-    """Keep Argos state inside this project instead of a protected user-profile folder."""
-    locations = {
-        "XDG_CONFIG_HOME": ARGOS_ROOT / "config",
-        "XDG_DATA_HOME": ARGOS_ROOT / "data",
-        "XDG_CACHE_HOME": ARGOS_ROOT / "cache",
-    }
-    for name, path in locations.items():
-        path.mkdir(parents=True, exist_ok=True)
-        os.environ[name] = str(path)
-    load_local_env()
-
-
-configure_local_runtime()

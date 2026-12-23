@@ -1,336 +1,210 @@
+/* Drawn inside a shadow root on any page, so nothing is shared with the page
+   and the tokens of theme.css are repeated here. Change both together. */
 :host {
   all: initial;
 }
 
-/* 오버레이는 shadow DOM 안에서 임의의 웹툰 페이지 위에 그려집니다. 페이지 쪽 CSS
-   변수가 새어 들어오지 않도록 theme.css를 불러오는 대신 같은 토큰을 여기서 직접
-   선언합니다. 값이 달라지면 theme.css와 함께 고쳐 주세요. */
+[hidden] {
+  display: none !important;
+}
+
 .overlay-shell {
-  --theme-surface: #FFFFFF;
-  --theme-surface-subtle: #F1F5F9;
-  --theme-border: #E2E8F0;
-  --theme-border-strong: #CBD5E1;
-  --theme-text: #0F172A;
-  --theme-text-muted: #64748B;
-  --theme-accent: #2563EB;
-  --theme-accent-soft: #EFF6FF;
-  --theme-radius: 12px;
-  --theme-radius-sm: 8px;
-  --theme-border-width: 1px;
-  --theme-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.18);
-  --theme-font-family: Inter, Pretendard, "Noto Sans KR", "Apple SD Gothic Neo", system-ui, sans-serif;
+  --sunken: #f2f4f6;
+  --text: #15181d;
+  --text-2: #454c56;
+  --accent: #2b6be6;
+  --accent-weak: #eaf1fd;
+  --danger: #c62f20;
+  --paid: #a85400;
+  --shadow: 0 8px 28px rgb(0 0 0 / 16%), 0 0 0 1px rgb(0 0 0 / 5%);
 
   position: fixed;
   inset: 0;
-  z-index: 2147483647;
+  color: var(--text);
+  /* src/content/font.ts registers the first name. */
+  font: 400 14px/1.5 "Webtoon Translation Pretendard", Pretendard, "Malgun Gothic", sans-serif;
+  letter-spacing: -0.01em;
+  word-break: keep-all;
+  -webkit-font-smoothing: antialiased;
   pointer-events: none;
-  color: var(--theme-text);
-  font-family: var(--theme-font-family);
 }
+
+/* Stays visible while the rest is hidden for a screenshot; see presented(). */
+.probe {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  background: #808080;
+  visibility: visible;
+  will-change: opacity;
+}
+
+/* Translations */
 
 .regions {
   position: absolute;
   inset: 0;
   overflow: hidden;
-  pointer-events: none;
 }
 
 .translation-region {
   position: absolute;
   top: 0;
   left: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-sizing: border-box;
-  padding: clamp(1px, 0.28vw, 5px);
-  border: 0;
-  border-radius: clamp(3px, 0.55vw, 11px);
-  background: rgb(255 255 255 / var(--overlay-opacity, 0.93));
-  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.36);
-  color: var(--theme-text);
-  outline: none;
-  pointer-events: none;
-  text-align: center;
-  transition: opacity 140ms ease;
   will-change: transform;
 }
 
-/* Normal reading leaves every page interaction untouched. The reader turns
-   this on only after pressing the toolbar's 제외 button. */
-.regions.exclude-mode {
-  pointer-events: auto;
+.translation-eraser {
+  position: absolute;
 }
 
-.regions.exclude-mode .translation-region {
-  pointer-events: auto;
-  cursor: not-allowed;
-  outline: 2px solid rgba(220, 38, 38, 0.9);
-  outline-offset: 1px;
+.translation-room {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
-/* A remembered translation the reader is pointing at comes back even while the
-   layer is showing the original artwork. */
-.translation-region.show-original.is-hover-revealed {
-  background: rgb(255 255 255 / var(--overlay-opacity, 0.93));
-  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.36), 0 2px 10px rgb(15 23 42 / 0.18);
-}
-
-.translation-region.show-original.is-hover-revealed .translation-copy {
-  visibility: visible;
+.translation-region.is-plain .translation-room {
+  border-radius: 6px;
+  background: #fff;
 }
 
 .translation-copy {
-  display: block;
-  width: 100%;
   max-width: 100%;
-  color: inherit;
-  font-family: var(--theme-font-family);
-  font-size: 14px;
   font-weight: 700;
-  line-height: 1.22;
-  letter-spacing: -0.02em;
+  line-height: 1.3;
+  letter-spacing: -0.03em;
+  text-align: center;
+  text-wrap: balance;
   overflow-wrap: anywhere;
-  word-break: keep-all;
   white-space: pre-wrap;
 }
 
-.translation-region.is-overflowing {
-  padding: 0;
-}
-
-.translation-region.show-original {
-  background: transparent;
-  box-shadow: none;
-}
-
-.translation-region.show-original .translation-copy {
+.regions.show-original .translation-region:not(.is-revealed) > * {
   visibility: hidden;
 }
 
-/* 읽는 화면을 가리지 않도록 툴바는 밝은 표면에 얇은 테두리와 그림자만 둡니다. */
-.translation-toolbar {
+/* Only while the reader is choosing which translation to drop. */
+.regions.exclude-mode .translation-region {
+  outline: 2px solid var(--danger);
+  outline-offset: 4px;
+  border-radius: 6px;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+/* Bars */
+
+.bar {
   position: fixed;
-  top: 12px;
-  right: 12px;
+  top: 14px;
   display: flex;
   align-items: center;
-  gap: 8px;
+  max-width: calc(100vw - 28px);
   box-sizing: border-box;
-  min-height: 38px;
-  padding: 5px 6px 5px 12px;
-  border: var(--theme-border-width) solid var(--theme-border-strong);
-  border-radius: var(--theme-radius);
-  background: var(--theme-surface);
-  box-shadow: var(--theme-shadow);
-  color: var(--theme-text);
+  padding: 4px 6px 4px 16px;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: var(--shadow);
+  white-space: nowrap;
   pointer-events: auto;
   user-select: none;
-  z-index: 2;
 }
+
+.toolbar {
+  right: 14px;
+}
+
+.bar b {
+  overflow: hidden;
+  max-width: 320px;
+  margin-right: 10px;
+  font-weight: 600;
+  line-height: 36px;
+  text-overflow: ellipsis;
+}
+
+.bar button {
+  height: 36px;
+  margin: 0;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  font-weight: 500;
+  letter-spacing: inherit;
+  cursor: pointer;
+}
+
+.bar button:hover {
+  background: var(--sunken);
+}
+
+.bar button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.bar button[aria-pressed="true"] {
+  background: var(--accent-weak);
+  color: var(--accent);
+}
+
+.toolbar[data-status="paid"] b {
+  color: var(--paid);
+}
+
+.toolbar[data-status="error"] b {
+  color: var(--danger);
+}
+
+/* After an error only trying again and leaving make sense. */
+.toolbar[data-status="error"] button:not([data-action="refresh"], [data-action="close"]) {
+  display: none;
+}
+
+[data-reload-required] b {
+  color: var(--danger);
+}
+
+/* Choosing the area */
 
 .region-selection {
   position: fixed;
   inset: 0;
-  z-index: 5;
-  pointer-events: auto;
   outline: none;
+  pointer-events: auto;
 }
 
 .region-selection-surface {
   position: absolute;
   inset: 0;
-  background: rgba(15, 23, 42, 0.28);
+  background: rgb(10 12 18 / 45%);
   cursor: crosshair;
   touch-action: none;
   overscroll-behavior: contain;
 }
 
+/* The box brings its own dimming, so the chosen area stays clear. */
+.region-selection-surface:has(+ .region-selection-box:not([hidden])) {
+  background: none;
+}
+
 .region-selection-box {
   position: absolute;
   box-sizing: border-box;
-  min-width: 1px;
-  min-height: 1px;
-  border: 2px solid var(--theme-accent);
-  border-radius: 4px;
-  background: rgba(37, 99, 235, 0.06);
-  box-shadow: 0 0 0 100vmax rgba(15, 23, 42, 0.4), 0 0 0 1px rgba(255, 255, 255, 0.7);
+  border: 2px solid var(--accent);
+  box-shadow: 0 0 0 200vmax rgb(10 12 18 / 45%);
   pointer-events: none;
-  z-index: 1;
 }
 
-.region-selection-panel {
-  position: fixed;
-  top: 12px;
+.region-selection-bar {
   left: 50%;
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 3px 12px;
-  box-sizing: border-box;
-  width: min(420px, calc(100vw - 24px));
-  padding: 11px 12px 10px;
-  border: var(--theme-border-width) solid var(--theme-border-strong);
-  border-radius: var(--theme-radius);
-  background: var(--theme-surface);
-  box-shadow: var(--theme-shadow);
-  color: var(--theme-text);
-  font-size: 12px;
-  line-height: 1.4;
-  letter-spacing: -0.01em;
-  pointer-events: auto;
-  transform: translateX(-50%);
-  z-index: 2;
-}
-
-.region-selection-panel strong {
-  align-self: end;
-  color: var(--theme-text);
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.region-selection-panel span {
-  grid-column: 1;
-  color: var(--theme-text-muted);
-}
-
-.region-selection-actions {
-  grid-row: span 2;
-  grid-column: 2;
-  display: flex;
-  align-items: center;
-  gap: 5px;
-}
-
-.region-selection-actions button {
-  height: 29px;
-  margin: 0;
-  padding: 0 9px;
-  border: var(--theme-border-width) solid var(--theme-border-strong);
-  border-radius: var(--theme-radius-sm);
-  background: var(--theme-surface);
-  color: var(--theme-text);
-  cursor: pointer;
-  font: 600 11px/1 var(--theme-font-family);
-}
-
-.region-selection-actions button:hover,
-.region-selection-actions button:focus-visible {
-  border-color: var(--theme-accent);
-  outline: none;
-  background: var(--theme-accent-soft);
-  color: var(--theme-accent);
-}
-
-.region-selection.is-saving .region-selection-surface {
-  cursor: progress;
-  pointer-events: none;
-}
-
-.reload-required {
-  position: fixed;
-  top: 12px;
-  right: 12px;
-  box-sizing: border-box;
-  max-width: min(390px, calc(100vw - 24px));
-  padding: 11px 13px;
-  border: var(--theme-border-width) solid #FDE68A;
-  border-radius: var(--theme-radius);
-  background: #FFFBEB;
-  box-shadow: var(--theme-shadow);
-  color: #78350F;
-  font-size: 12px;
-  line-height: 1.5;
-  letter-spacing: -0.01em;
-  pointer-events: none;
-  z-index: 3;
-}
-
-.reload-required strong,
-.reload-required span {
-  display: block;
-}
-
-.reload-required strong {
-  margin-bottom: 2px;
-  color: #B45309;
-  font-weight: 700;
-}
-
-.status-line {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  max-width: min(42vw, 240px);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-}
-
-.status-text {
-  overflow: hidden;
-  color: var(--theme-text-muted);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.status-dot {
-  width: 7px;
-  height: 7px;
-  flex: 0 0 auto;
-  border-radius: 999px;
-  background: #94A3B8;
-}
-
-.status-dot[data-state="working"] {
-  background: var(--theme-accent);
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.16);
-}
-
-.status-dot[data-state="ready"] {
-  background: #059669;
-}
-
-.status-dot[data-state="error"] {
-  background: #DC2626;
-}
-
-.toolbar-actions {
-  display: flex;
-  gap: 2px;
-  padding-left: 6px;
-  border-left: var(--theme-border-width) solid var(--theme-border);
-}
-
-.toolbar-actions button {
-  min-width: 28px;
-  height: 28px;
-  margin: 0;
-  padding: 0 6px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--theme-text-muted);
-  cursor: pointer;
-  font: 600 12px/1 var(--theme-font-family);
-  transition: background-color 120ms ease, color 120ms ease;
-}
-
-.toolbar-actions button:hover,
-.toolbar-actions button:focus-visible {
-  outline: none;
-  background: var(--theme-surface-subtle);
-  color: var(--theme-text);
-}
-
-.toolbar-actions button.active {
-  background: var(--theme-accent-soft);
-  color: var(--theme-accent);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .translation-region,
-  .toolbar-actions button {
-    transition-duration: 0.01ms;
-  }
+  translate: -50%;
 }

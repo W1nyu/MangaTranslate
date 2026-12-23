@@ -1,55 +1,181 @@
-/* === 기업형 미니멀리즘 테마 토큰 ===
-   corporate-minimal-blog.css를 확장 프로그램 UI 전체의 공통 토큰으로 옮긴 것입니다.
-   popup.html과 options.html이 이 파일을 먼저 불러오고, 각 페이지 CSS는 값을 직접
-   쓰지 않고 여기 토큰만 참조합니다. 콘텐츠 오버레이는 shadow DOM 안에서 돌아가므로
-   content.css가 같은 값을 자체적으로 들고 있습니다. */
-:root,
-:host,
-[data-theme="corporate-minimal"] {
-  /* 동적 테마 토큰 */
-  --theme-bg: #F8FAFC;
-  --theme-surface: #FFFFFF;
-  --theme-surface-subtle: #F1F5F9;
-  --theme-border: #E2E8F0;
-  --theme-border-strong: #CBD5E1;
-  --theme-text: #0F172A;
-  --theme-text-muted: #64748B;
-  --theme-text-soft: #94A3B8;
-  --theme-accent: #2563EB;
-  --theme-accent-hover: #1D4ED8;
-  --theme-accent-secondary: #0EA5E9;
-  --theme-accent-soft: #EFF6FF;
-  --theme-radius: 12px;
-  --theme-radius-sm: 8px;
-  --theme-radius-lg: 16px;
-  --theme-border-width: 1px;
-  --theme-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.08);
-  --theme-shadow-sm: 0 1px 2px 0 rgba(15, 23, 42, 0.05);
-  --theme-font-family: Inter, Pretendard, "Noto Sans KR", "Apple SD Gothic Neo", system-ui, sans-serif;
-  --theme-glow: 0 0 15px rgba(37, 99, 235, 0.2);
-  --theme-focus-ring: 0 0 0 3px rgba(37, 99, 235, 0.18);
+/* Tokens and controls shared by the popup and the settings page. content.css
+   repeats the tokens it needs, because it is loaded into other sites' pages. */
+@font-face {
+  font-family: "Pretendard";
+  src: url("fonts/PretendardVariable.woff2") format("woff2");
+  font-weight: 45 920;
+  font-display: block;
+}
 
-  /* 컬러 팔레트 */
-  --color-pure-white: #FFFFFF;
-  --color-slate-dark: #0F172A;
-  --color-trust-blue: #2563EB;
-  --color-soft-gray: #94A3B8;
+:root {
+  --bg: #fff;
+  --sunken: #f2f4f6;
+  --pressed: #e6e9ed;
+  --line: #eceef1;
+  --line-2: #d5dae0;
+  --text: #15181d;
+  --text-2: #454c56;
+  --text-3: #666d78;
+  --ink: #15181d;
+  --accent: #2b6be6;
+  --danger: #c62f20;
+  --paid: #a85400;
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23666d78' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5.5 8l4.5 4.5L14.5 8'/%3E%3C/svg%3E");
+}
 
-  /* 상태 색 (같은 slate 계열에서 확장) */
-  --state-ok-bg: #ECFDF5;
-  --state-ok-border: #A7F3D0;
-  --state-ok-text: #047857;
-  --state-error-bg: #FEF2F2;
-  --state-error-border: #FECACA;
-  --state-error-text: #B91C1C;
-  --state-warn-bg: #FFFBEB;
-  --state-warn-border: #FDE68A;
-  --state-warn-text: #B45309;
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
 
-  /* 실시간 조정 지표 */
-  --tweak-surface-radius: 12px;
-  --tweak-border-width: 1px;
-  --tweak-shadow-depth: 8px;
-  --tweak-backdrop-blur: 0px;
-  --tweak-glow-intensity: 0.3;
+[hidden] {
+  display: none !important;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 400 15px/1.5 Pretendard, "Malgun Gothic", sans-serif;
+  letter-spacing: -0.01em;
+  word-break: keep-all;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+p,
+ol,
+ul {
+  margin: 0;
+  padding: 0;
+}
+
+ol,
+ul {
+  list-style: none;
+}
+
+button,
+input,
+select {
+  margin: 0;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+}
+
+button {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.primary {
+  height: 52px;
+  border-radius: 14px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.primary.quiet {
+  background: var(--sunken);
+  color: var(--text);
+}
+
+.primary.quiet:hover {
+  background: var(--pressed);
+}
+
+.text-button {
+  padding: 8px 0;
+  color: var(--text-2);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.text-button.faint {
+  color: var(--text-3);
+  font-weight: 500;
+}
+
+.text-button:hover:not(:disabled) {
+  color: var(--text);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 44px;
+}
+
+.picker {
+  appearance: none;
+  border: 0;
+  padding: 0 22px 0 0;
+  background: var(--chevron) right center / 18px no-repeat;
+  cursor: pointer;
+}
+
+.switch {
+  position: relative;
+  flex: none;
+  width: 42px;
+  height: 26px;
+  appearance: none;
+  border-radius: 13px;
+  background: var(--line-2);
+  cursor: pointer;
+  transition: background-color 120ms;
+}
+
+.switch::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #fff;
+  transition: translate 120ms;
+}
+
+.switch:checked {
+  background: var(--accent);
+}
+
+.switch:checked::after {
+  translate: 16px;
+}
+
+.error {
+  color: var(--danger);
+}
+
+.paid {
+  color: var(--paid);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .switch,
+  .switch::after {
+    transition: none;
+  }
 }

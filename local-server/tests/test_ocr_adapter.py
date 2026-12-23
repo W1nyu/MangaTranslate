@@ -18,6 +18,7 @@ from app.ocr import (
     TEXT_DETECTION_BOX_THRESHOLD,
     TEXT_DETECTION_THRESHOLD,
     PaddleOcrEngine,
+    is_web_address,
     normalize_ocr_text_for_translation,
 )
 
@@ -160,6 +161,37 @@ class OcrTextRepairTests(unittest.TestCase):
         for text in ("TAKE 1", "1ST PLACE", "LV10 HUNTER", "10K GOLD", "THE 1990S", "PS1", "1 MORE TIME", "COVID19", "B1 FLOOR"):
             with self.subTest(text=text):
                 self.assertEqual(normalize_ocr_text_for_translation(text, "en"), text)
+
+    def test_a_u_split_into_li_is_repaired(self) -> None:
+        cases = {
+            "BECALISE OF THE CONDITION": "BECAUSE OF THE CONDITION",
+            "PRESTIGIOLIS ACADEMY": "PRESTIGIOUS ACADEMY",
+            "YOLI'RE RIGHT, YOLI FOOL!": "YOU'RE RIGHT, YOU FOOL!",
+            "IS THAT YOLIR SWORD?": "IS THAT YOUR SWORD?",
+            "I WOLILD, BLIT NOT YET.": "I WOULD, BUT NOT YET.",
+            "JLIST WAIT LINTIL DAWN": "JUST WAIT UNTIL DAWN",
+            "GET OLIT!": "GET OUT!",
+            "HOW YOL'VE BEEN": "HOW YOU'VE BEEN",
+        }
+        for raw, expected in cases.items():
+            with self.subTest(raw=raw):
+                self.assertEqual(normalize_ocr_text_for_translation(raw, "en"), expected)
+
+    def test_real_words_with_li_are_left_alone(self) -> None:
+        for text in (
+            "ENGLISH POLITICS", "THE METROPOLIS POLICE", "A SOLID LIE", "PUBLIC FAMILIES", "ALIVE AND POLITE",
+            "SPLIT THE LIGHT", "REALISE", "QUIET LIFE IN BERLIN", "OLIVIA'S SOLITUDE", "BELIEVE IT", "CLIMB THE CLIFF", "YOLK",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(normalize_ocr_text_for_translation(text, "en"), text)
+
+    def test_a_watermark_address_is_told_from_dialogue(self) -> None:
+        for text in ("KAYNSCAN.COM", "READ AT EXAMPLE-SCANS.NET", "example. com"):
+            with self.subTest(text=text):
+                self.assertTrue(is_web_address(text))
+        for text in ("LISTEN. TO ME.", "HE LEFT.COME BACK", "WAIT... ME?", "NO. ORGANIZE IT."):
+            with self.subTest(text=text):
+                self.assertFalse(is_web_address(text))
 
     def test_non_latin_sources_are_untouched(self) -> None:
         self.assertEqual(normalize_ocr_text_for_translation("1층으로 G0", "ko"), "1층으로 G0")
