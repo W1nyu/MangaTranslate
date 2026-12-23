@@ -18,3 +18,4 @@ HANDOFF.md
 dist/
 # Real webtoon captures for before/after comparison. Never commit or ship.
 samples/
+node_modules/

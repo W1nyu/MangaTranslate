@@ -2,8 +2,21 @@
   "name": "webtoon-translation-layer",
   "version": "0.7.0",
   "private": true,
-  "description": "Node test harness for the extension's shared browser modules.",
+  "description": "Build, type check, and tests for the browser extension.",
   "scripts": {
-    "test": "node --test \"extension/tests/**/*.test.mjs\""
+    "build": "node scripts/build.mjs",
+    "watch": "node scripts/build.mjs --watch",
+    "check": "tsc -p .",
+    "test": "node --test \"extension/tests/**/*.test.mjs\"",
+    "e2e": "npm run -s build && node --test extension/tests/e2e/overlay.e2e.mjs"
+  },
+  "devDependencies": {
+    "@types/chrome": "0.3.10",
+    "esbuild": "0.28.2",
+    "typescript": "7.1.2"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
   }
 }

@@ -3,16 +3,16 @@ from pathlib import Path
 import hashlib
 import json
 import re
+import subprocess
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 def release_files():
-    extension = ["manifest.json", "background.js", "content.js", "content.css",
-                 "popup.html", "popup.js", "popup.css", "options.html", "options.js",
-                 "options.css", "theme.css", "shared/defaults.js", "shared/glossary.js",
-                 "shared/regions.js"]
+    extension = ["manifest.json", "content.css", "popup.html", "popup.css",
+                 "options.html", "options.css", "theme.css", "dist/background.js",
+                 "dist/content.js", "dist/popup.js", "dist/options.js"]
     server = ["requirements.txt", ".env.example", "app/__init__.py", "app/main.py",
               "app/bubble.py", "app/glossary.py", "app/models.py", "app/ocr.py",
               "app/paid_usage.py", "app/runtime.py", "app/translation.py",
@@ -45,6 +45,8 @@ def validate(files):
 
 
 def build():
+    # The scripts in extension/dist are not in Git, so never package a stale build.
+    subprocess.run(["node", "scripts/build.mjs"], cwd=ROOT, check=True)
     version = json.loads((ROOT / "extension/manifest.json").read_text(encoding="utf-8"))["version"]
     extension, server = release_files()
     ext = {p: (ROOT / "extension" / p).read_bytes() for p in extension}

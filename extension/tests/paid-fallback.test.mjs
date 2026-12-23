@@ -1,17 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { loadSharedScript } from "./helpers.mjs";
-
-loadSharedScript("shared/defaults.js");
-const {
+import {
   DEFAULT_SETTINGS,
   TRANSLATION_PROVIDER_OPTIONS,
   translationProviderLabel,
   isPaidTranslationProvider,
   formatCharacterCount,
   normalizeScanDelay
-} = globalThis.WebtoonTranslator;
+} from "../src/shared/settings.ts";
 
 test("spending money is off until the reader turns it on", () => {
   assert.equal(DEFAULT_SETTINGS.allowPaidFallback, false);
