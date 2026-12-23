@@ -73,7 +73,7 @@ class TranslationProviderTests(unittest.TestCase):
             {"translations": [{"text": "안녕"}]},
             {"translations": [{"text": "잘 가"}]},
         ])
-        with patch("app.translation._http_client", client):
+        with patch("app.translation.http._http_client", client):
             translated = provider.translate_many(["Hello", "Bye"], "en", "ko")
 
         url, headers, body = client.last
@@ -86,7 +86,7 @@ class TranslationProviderTests(unittest.TestCase):
     def test_deepl_uses_the_free_endpoint_and_authorization_header(self) -> None:
         provider = DeepLTranslationProvider("deepl-key", "https://api-free.deepl.com/v2", webtoon_style=False)
         client = FakeHttpClient({"translations": [{"text": "안녕하세요"}]})
-        with patch("app.translation._http_client", client):
+        with patch("app.translation.http._http_client", client):
             translated = provider.translate_many(["Hello"], "en", "ko")
 
         url, headers, body = client.last
@@ -101,14 +101,14 @@ class TranslationProviderTests(unittest.TestCase):
     def test_deepl_quota_error_is_safe_and_actionable(self) -> None:
         provider = DeepLTranslationProvider("deepl-key")
         client = FakeHttpClient(status=456, body=b'{"message":"Quota exceeded"}')
-        with patch("app.translation._http_client", client):
+        with patch("app.translation.http._http_client", client):
             with self.assertRaisesRegex(ProviderRequestError, "월간 번역 한도"):
                 provider.translate_many(["Hello"], "en", "ko")
 
     def test_provider_error_never_leaks_the_request(self) -> None:
         provider = DeepLTranslationProvider("deepl-key")
         client = FakeHttpClient(status=401, body=b'{"message":"Wrong endpoint deepl-key"}')
-        with patch("app.translation._http_client", client):
+        with patch("app.translation.http._http_client", client):
             with self.assertRaises(ProviderRequestError) as raised:
                 provider.translate_many(["Hello"], "en", "ko")
 
@@ -123,14 +123,14 @@ class TranslationProviderTests(unittest.TestCase):
             def post(self, *_args: object) -> tuple[int, bytes]:
                 raise OSError("no route to host")
 
-        with patch("app.translation._http_client", UnreachableClient()):
+        with patch("app.translation.http._http_client", UnreachableClient()):
             with self.assertRaisesRegex(ProviderRequestError, "연결하지 못했습니다"):
                 provider.translate_many(["Hello"], "en", "ko")
 
     def test_unreadable_response_becomes_a_provider_error(self) -> None:
         provider = DeepLTranslationProvider("deepl-key")
         client = FakeHttpClient(status=200, body=b"<html>not json</html>")
-        with patch("app.translation._http_client", client):
+        with patch("app.translation.http._http_client", client):
             with self.assertRaisesRegex(ProviderRequestError, "응답을 읽지 못했습니다"):
                 provider.translate_many(["Hello"], "en", "ko")
 
@@ -285,7 +285,7 @@ class TranslationProviderTests(unittest.TestCase):
     def test_deepl_adds_webtoon_style_only_for_checked_target_languages(self) -> None:
         provider = DeepLTranslationProvider("deepl-key", webtoon_style=True)
         client = FakeHttpClient({"translations": [{"text": "번역"}]})
-        with patch("app.translation._http_client", client):
+        with patch("app.translation.http._http_client", client):
             provider.translate_many(["Hello"], "en", "ko")
             korean = json.loads(client.last[2].decode("utf-8"))
             provider.translate_many(["Hello"], "en", "ja")
@@ -305,7 +305,7 @@ class TranslationProviderTests(unittest.TestCase):
                 (200, {"translations": [{"text": "다음 화"}]}),
             ]
         )
-        with patch("app.translation._http_client", client):
+        with patch("app.translation.http._http_client", client):
             service.translate_many_with_provider(["ARE YOU OKAY?"], "en", "ko", [], "deepl", cache_scope="ep1")
             service.translate_many_with_provider(["I SAID I'M FINE!", "TCH."], "en", "ko", [], "deepl", cache_scope="ep1")
             service.translate_many_with_provider(["NEXT"], "en", "ko", [], "deepl", cache_scope="ep2")
@@ -327,7 +327,7 @@ class TranslationProviderTests(unittest.TestCase):
                 (200, {"translations": [{"text": "잘 가"}]}),
             ]
         )
-        with patch("app.translation._http_client", client):
+        with patch("app.translation.http._http_client", client):
             first = provider.translate_many(["Hello"], "en", "ko", context="Hello\nBye")
             second = provider.translate_many(["Bye"], "en", "ko", context="Hello\nBye")
 
@@ -344,7 +344,7 @@ class TranslationProviderTests(unittest.TestCase):
         client = FakeHttpClient(
             {"translations": [{"text": "<wtterm>세울</wtterm>이 공격받고 있다! &lt;경보&gt;"}, {"text": "도망쳐 &amp; 숨어!"}]}
         )
-        with patch("app.translation._http_client", client):
+        with patch("app.translation.http._http_client", client):
             result = service.translate_many_with_provider(
                 ["SEOUL IS UNDER ATTACK! <ALERT>", "RUN & HIDE!"], "en", "ko", glossary, "deepl", cache_scope="ep1"
             )
@@ -368,7 +368,7 @@ class TranslationProviderTests(unittest.TestCase):
                 (200, {"translations": [{"text": "[[WTTERM_0000_X]]이 공격받고 있다!"}]}),
             ]
         )
-        with patch("app.translation._http_client", client):
+        with patch("app.translation.http._http_client", client):
             result = service.translate_many_with_provider(
                 ["SEOUL IS UNDER ATTACK!"], "en", "ko", glossary, "deepl", cache_scope="ep1"
             )
@@ -381,7 +381,7 @@ class TranslationProviderTests(unittest.TestCase):
         service = TranslationService(azure_provider=azure, deepl_provider=FakeCloudProvider("deepl", configured=False))
         glossary = [{"source": "SEOUL", "target": "세울", "sourceLanguage": "en", "targetLanguage": "ko"}]
         client = FakeHttpClient([{"translations": [{"text": "내일 세울로 돌아갈 거야."}]}])
-        with patch("app.translation._http_client", client):
+        with patch("app.translation.http._http_client", client):
             result = service.translate_many_with_provider(
                 ["I'M GOING BACK TO SEOUL TOMORROW."], "en", "ko", glossary, "azure", cache_scope="ep1"
             )
@@ -410,7 +410,7 @@ class TranslationProviderTests(unittest.TestCase):
         client = FakeHttpClient(
             status=403, body=b'{"error":{"code":403001,"message":"The operation isn\'t allowed because the subscription has exceeded its free quota."}}'
         )
-        with patch("app.translation._http_client", client):
+        with patch("app.translation.http._http_client", client):
             with self.assertRaisesRegex(ProviderRequestError, "200만 자"):
                 provider.translate_many(["Hello"], "en", "ko")
 

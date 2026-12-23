@@ -13,11 +13,15 @@ def release_files():
     extension = ["manifest.json", "content.css", "popup.html", "popup.css",
                  "options.html", "options.css", "theme.css", "dist/background.js",
                  "dist/content.js", "dist/popup.js", "dist/options.js"]
-    server = ["requirements.txt", ".env.example", "app/__init__.py", "app/main.py",
-              "app/bubble.py", "app/glossary.py", "app/models.py", "app/ocr.py",
-              "app/paid_usage.py", "app/runtime.py", "app/translation.py",
-              "scripts/bootstrap.ps1", "scripts/doctor.py", "scripts/install_models.py",
-              "scripts/run_server.py", "scripts/smoke_test.py"]
+    server = ["requirements.txt", ".env.example", "app/__init__.py", "app/bubble.py",
+              "app/glossary.py", "app/main.py", "app/models.py", "app/ocr/__init__.py",
+              "app/ocr/duplicates.py", "app/ocr/engine.py", "app/ocr/grouping.py",
+              "app/ocr/languages.py", "app/ocr/source_filter.py", "app/ocr/text.py",
+              "app/paid_usage.py", "app/runtime.py", "app/translation/__init__.py",
+              "app/translation/azure.py", "app/translation/deepl.py", "app/translation/http.py",
+              "app/translation/metered.py", "app/translation/providers.py",
+              "app/translation/service.py", "scripts/bootstrap.ps1", "scripts/doctor.py",
+              "scripts/install_models.py", "scripts/run_server.py", "scripts/smoke_test.py"]
     return extension, server
 
 
