@@ -16,3 +16,5 @@ __pycache__/
 HANDOFF.md
 .agents/
 dist/
+# Real webtoon captures for before/after comparison. Never commit or ship.
+samples/
