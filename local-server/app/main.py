@@ -45,7 +45,7 @@ from .translation import TranslationRuntimeError, TranslationService
 MAX_IMAGE_BYTES = 20_000_000
 MAX_IMAGE_EDGE = 8_000
 MAX_IMAGE_PIXELS = 24_000_000
-APP_VERSION = "0.8.0"
+APP_VERSION = "0.8.1"
 # We inspect image dimensions before decoding pixels, rather than relying on
 # Pillow's warning-only decompression-bomb threshold.
 Image.MAX_IMAGE_PIXELS = None
