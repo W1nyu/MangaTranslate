@@ -3,8 +3,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import unicodedata
-from collections import OrderedDict, deque
+from collections import OrderedDict
 from threading import Lock
 from typing import Any, Iterable
 
@@ -62,7 +63,17 @@ def _glossary_cache_key(entries: Iterable[object], source_language: str, target_
 
 
 #: How many earlier bubbles of the episode ride along as context.
-DIALOGUE_CONTEXT_LINES = 12
+DIALOGUE_CONTEXT_LINES = 30
+
+_REPEATED_CLAUSE_PATTERN = re.compile(r"^(?P<clause>.{6,}?)(?P<mark>[,.!?…]*)\s+(?P=clause)(?P<end>[,.!?…]*)$")
+
+
+def _without_echo(translation: str, source: str) -> str:
+    """Undo DeepL writing a short unfinished sentence twice in a row."""
+    repeated = _REPEATED_CLAUSE_PATTERN.match(translation.strip())
+    if not repeated or _REPEATED_CLAUSE_PATTERN.match(_normalized_cache_text(source)):
+        return translation
+    return repeated["clause"] + (repeated["end"] or repeated["mark"])
 
 
 class TranslationService:
@@ -81,11 +92,13 @@ class TranslationService:
         self._cache: OrderedDict[tuple[str, str, str, str, str, str], str] = OrderedDict()
         self._cache_limit = 1200
         self._active_cache_scope: str | None = None
-        # The last few bubbles read in this episode, in reading order. Strip
-        # captures often hold one or two bubbles, so the previous screen is the
-        # only context a translator would otherwise lack. Same lifetime and
+        # The last bubbles read in this episode with their translations, in
+        # reading order. The translations are what keeps a name spelled one way
+        # and the speech level steady from screen to screen. Same lifetime and
         # scope as the cache: memory only, emptied with the episode.
-        self._recent_dialogue: deque[str] = deque(maxlen=DIALOGUE_CONTEXT_LINES)
+        self._recent_dialogue: OrderedDict[str, str] = OrderedDict()
+        # The languages and glossary those translations were made with.
+        self._dialogue_basis: tuple[str, str, str] | None = None
         self._lock = Lock()
         self._azure = azure_provider or AzureTranslationProvider()
         self._deepl = deepl_provider or DeepLTranslationProvider()
@@ -110,7 +123,7 @@ class TranslationService:
                 self._active_cache_scope = scope
         return scope
 
-    def _dialogue_context(self, values: list[str]) -> str | None:
+    def _dialogue_context(self, values: list[str], basis: tuple[str, str, str]) -> str | None:
         """Earlier bubbles of this episode plus this screen's, newest last."""
         current: list[str] = []
         for value in values:
@@ -118,7 +131,13 @@ class TranslationService:
             if normalized and normalized not in current:
                 current.append(normalized)
         with self._lock:
-            earlier = [line for line in self._recent_dialogue if line not in current]
+            if basis != self._dialogue_basis:
+                # Another language, or a name the reader has since corrected.
+                self._recent_dialogue.clear()
+                self._dialogue_basis = basis
+            earlier = [
+                f"{line} ({translation})" for line, translation in self._recent_dialogue.items() if line not in current
+            ]
         lines = earlier + current
         if not lines or (not earlier and len(current) < 2):
             # A lone bubble is no context for itself.
@@ -129,12 +148,16 @@ class TranslationService:
             context = "\n".join(lines)
         return context[-DEEPL_CONTEXT_MAX_CHARACTERS:]
 
-    def _remember_dialogue(self, values: list[str]) -> None:
+    def _remember_dialogue(self, cache_scope: str, values: list[str], translations: list[str]) -> None:
         with self._lock:
-            for value in values:
+            if cache_scope != self._active_cache_scope:
+                return
+            for value, translation in zip(values, translations, strict=True):
                 normalized = _normalized_cache_text(value)
                 if normalized and normalized not in self._recent_dialogue:
-                    self._recent_dialogue.append(normalized)
+                    self._recent_dialogue[normalized] = _normalized_cache_text(translation)
+            while len(self._recent_dialogue) > DIALOGUE_CONTEXT_LINES:
+                self._recent_dialogue.popitem(last=False)
 
     @staticmethod
     def _cache_key(
@@ -396,7 +419,7 @@ class TranslationService:
         if source_language == target_language:
             return ProviderTranslationResult(values, ProviderSelection(requested, requested))
 
-        context = self._dialogue_context(values)
+        context = self._dialogue_context(values, (source_language, target_language, glossary_key))
         failures: list[str] = []
         for code in self._candidate_names(requested, allow_paid_fallback):
             try:
@@ -414,7 +437,8 @@ class TranslationService:
                     glossary_key,
                     context,
                 )
-                self._remember_dialogue(values)
+                translated = [_without_echo(text, source) for text, source in zip(translated, values, strict=True)]
+                self._remember_dialogue(active_cache_scope, values, translated)
                 return ProviderTranslationResult(translated, self._selection(requested, code, failures))
             except (ProviderRequestError, TranslationRuntimeError) as error:
                 failures.append(str(error))

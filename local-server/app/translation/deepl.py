@@ -16,8 +16,10 @@ logger = logging.getLogger("uvicorn.error")
 #: (checked with show_billed_characters: the same 93 billed characters with and
 #: without ~100 characters of context). Neighbouring bubbles keep speech level
 #: and interjections consistent - "TCH." became "쳇." instead of staying
-#: English, and "SO THAT'S HOW IT IS." became "그랬구나.".
-DEEPL_CONTEXT_MAX_CHARACTERS = 1500
+#: English, and "SO THAT'S HOW IT IS." became "그랬구나.". The Korean of earlier
+#: bubbles weighs more than any instruction: with it, "I'M SORRY." stays 반말
+#: in a 반말 scene, and KAELITH stays the 카엘리스 it was on the last screen.
+DEEPL_CONTEXT_MAX_CHARACTERS = 3000
 
 #: Style guidance sent as DeepL ``custom_instructions`` (at most 10 x 300
 #: characters). On webtoon dialogue it stopped literal 그는/그녀는 ("그녀는
@@ -34,6 +36,7 @@ DEEPL_WEBTOON_INSTRUCTIONS: dict[str, tuple[str, ...]] = {
         # STRONGEST HUNTER" came back as "진우가 ..." - a referent DeepL guessed.
         "Drop he/she instead of writing a literal 그는/그녀는 when natural Korean dialogue would; "
         "never replace a pronoun with a name.",
+        "In fantasy stories 'the hero' who fights demons is 용사, not 영웅.",
     ),
 }
 

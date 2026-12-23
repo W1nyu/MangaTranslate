@@ -313,10 +313,45 @@ class TranslationProviderTests(unittest.TestCase):
         first, second, next_episode = (json.loads(body.decode("utf-8")) for _url, _headers, body in client.calls)
         # A lone bubble is no context for itself.
         self.assertNotIn("context", first)
-        self.assertEqual(second["context"], "ARE YOU OKAY?\nI SAID I'M FINE!\nTCH.")
+        # Its translation goes along, so names and speech level carry over.
+        self.assertEqual(second["context"], "ARE YOU OKAY? (괜찮아?)\nI SAID I'M FINE!\nTCH.")
         self.assertEqual(second["text"], ["I SAID I'M FINE!", "TCH."])
         # A new episode never sees the previous one's dialogue.
         self.assertNotIn("context", next_episode)
+
+    def test_a_corrected_name_drops_the_context_that_still_has_the_old_one(self) -> None:
+        deepl = DeepLTranslationProvider("deepl-key", webtoon_style=False)
+        service = TranslationService(azure_provider=FakeCloudProvider("azure", configured=False), deepl_provider=deepl)
+        client = ScriptedHttpClient(
+            [
+                (200, {"translations": [{"text": "카엘리스, 뛰어!"}]}),
+                (200, {"translations": [{"text": "어디 있어?"}]}),
+            ]
+        )
+        rule = {"source": "KAELITH", "target": "케일리스", "sourceLanguage": "en", "targetLanguage": "ko"}
+        with patch("app.translation.http._http_client", client):
+            service.translate_many_with_provider(["KAELITH, RUN!"], "en", "ko", [], "deepl", cache_scope="ep1")
+            service.translate_many_with_provider(["WHERE ARE YOU?"], "en", "ko", [rule], "deepl", cache_scope="ep1")
+
+        self.assertNotIn("context", json.loads(client.calls[1][2].decode("utf-8")))
+
+    def test_a_sentence_deepl_wrote_twice_is_shown_once(self) -> None:
+        cases = [
+            ("BECAUSE OF THE CONDITION,", "그 조건 때문에, 그 조건 때문에,", "그 조건 때문에,"),
+            ("THEY DON'T LOOK AT AGE", "나이는 전혀 안 본대 나이는 전혀 안 본대.", "나이는 전혀 안 본대."),
+            ("LET ME GO! LET ME GO!", "나를 놓아줘! 나를 놓아줘!", "나를 놓아줘! 나를 놓아줘!"),
+            ("NO, NO.", "아니, 아니.", "아니, 아니."),
+        ]
+        for source, raw, expected in cases:
+            with self.subTest(source=source):
+                service = TranslationService(
+                    azure_provider=FakeCloudProvider("azure", configured=False),
+                    deepl_provider=DeepLTranslationProvider("deepl-key", webtoon_style=False),
+                )
+                client = ScriptedHttpClient([(200, {"translations": [{"text": raw}]})])
+                with patch("app.translation.http._http_client", client):
+                    result = service.translate_many_with_provider([source], "en", "ko", [], "deepl")
+                self.assertEqual(result.translations, [expected])
 
     def test_deepl_drops_optional_parameters_once_they_are_rejected(self) -> None:
         provider = DeepLTranslationProvider("deepl-key", webtoon_style=True)
