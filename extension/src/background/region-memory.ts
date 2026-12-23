@@ -1,4 +1,4 @@
-import type { RegionEntry } from "../shared/types.ts";
+import type { CaptureRegion, Lettering, RegionEntry } from "../shared/types.ts";
 import { createSessionWriteQueue } from "./session-queue.ts";
 import { finiteRect } from "../shared/geometry.ts";
 import { cleanLogCode, cleanLogText } from "./text.ts";
@@ -23,6 +23,25 @@ export async function getRegionMemories(): Promise<RegionMemories> {
   return stored[REGION_MEMORY_KEY] || {};
 }
 
+const MAX_LETTERING_IMAGE_CHARACTERS = 400_000;
+
+function finiteBox(box: Partial<CaptureRegion> | null | undefined): CaptureRegion | null {
+  if (!box) return null;
+  const { x, y, width, height } = box;
+  return [x, y, width, height].every(Number.isFinite) ? { x, y, width, height } as CaptureRegion : null;
+}
+
+function sanitizeLettering(value: Partial<Lettering> | null | undefined): Lettering | null {
+  const box = finiteBox(value?.box);
+  const room = finiteBox(value?.room);
+  const image = String(value?.image ?? "");
+  const color = String(value?.color ?? "");
+  const fontSize = Number(value?.fontSize);
+  if (!box || !room || !(fontSize > 0) || !/^#[0-9a-f]{6}$/i.test(color)) return null;
+  if (image.length > MAX_LETTERING_IMAGE_CHARACTERS || !/^data:image\/webp;base64,[\w+/=]+$/.test(image)) return null;
+  return { image, box, room, color, fontSize };
+}
+
 export function sanitizeMemoryEntry(candidate: Partial<RegionEntry> | null | undefined): RegionEntry | null {
   const documentRect = finiteRect(candidate?.documentRect);
   if (!candidate?.id || !documentRect) return null;
@@ -38,6 +57,7 @@ export function sanitizeMemoryEntry(candidate: Partial<RegionEntry> | null | und
     sourceLanguage: cleanLogCode(candidate.sourceLanguage),
     targetLanguage: cleanLogCode(candidate.targetLanguage),
     provider: cleanLogCode(candidate.provider) as RegionEntry["provider"],
+    lettering: sanitizeLettering(candidate.lettering),
     createdAt: Number(candidate.createdAt) || 0,
     lastSeenAt: Number(candidate.lastSeenAt) || 0
   };

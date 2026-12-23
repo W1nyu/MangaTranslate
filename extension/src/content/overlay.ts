@@ -1,9 +1,13 @@
-import { normalizedCaptureRegion } from "../shared/geometry.ts";
 import type { CaptureRegion, Rect, RegionEntry, Settings, ViewportFrame } from "../shared/types.ts";
+import { normalizedCaptureRegion } from "../shared/geometry.ts";
+import { loadOverlayFont } from "./font.ts";
 import { PatchLayer } from "./patches.ts";
 import { RegionSelection } from "./selection.ts";
 
-export type OverlayStatus = "idle" | "working" | "ready" | "error";
+/** `paid` is a finished scan that a billed engine answered. */
+export type OverlayStatus = "idle" | "working" | "ready" | "paid" | "error";
+
+const NOTICE_MS = 2_000;
 
 /** What the toolbar and the selection layer can ask for. */
 export interface OverlayActions {
@@ -20,42 +24,36 @@ export interface OverlayActions {
 
 const TEMPLATE = `
   <link rel="stylesheet" href="${chrome.runtime.getURL("content.css")}">
-  <section class="overlay-shell" aria-label="말풍선 번역 레이어">
-    <div class="regions" part="regions"></div>
-    <aside class="translation-toolbar" part="toolbar">
-      <div class="status-line">
-        <span class="status-dot" data-status-dot></span>
-        <span class="status-text" data-status-text>대기 중</span>
-      </div>
-      <div class="toolbar-actions">
-        <button type="button" data-action="refresh" title="현재 화면 다시 번역">↻</button>
-        <button type="button" data-action="exclude" title="오인식 번역 제외: 누른 뒤 번역 패치를 클릭" aria-pressed="false">제외</button>
-        <button type="button" data-action="select-region" title="번역할 화면 영역 지정" aria-pressed="false">영역</button>
-        <button type="button" data-action="original" title="번역을 숨기고 원문 보기" aria-pressed="false">원문</button>
-        <button type="button" data-action="copy-original" title="현재 화면의 OCR 원문 전체 복사">복사</button>
-        <button type="button" data-action="close" title="화면 번역 끄기">×</button>
-      </div>
+  <section class="overlay-shell" aria-label="말풍선 번역">
+    <div class="regions"></div>
+    <aside class="bar toolbar" data-toolbar data-status="idle">
+      <b data-status-text></b>
+      <button type="button" data-action="refresh">다시 읽기</button>
+      <button type="button" data-action="select-region" aria-pressed="false">영역</button>
+      <button type="button" data-action="original" aria-pressed="false">원문</button>
+      <button type="button" data-action="exclude">제외</button>
+      <button type="button" data-action="copy-original">복사</button>
+      <button type="button" data-action="close">끄기</button>
+    </aside>
+    <aside class="bar toolbar" data-exclusion-bar hidden>
+      <b>지울 번역을 누르세요</b>
+      <button type="button" data-action="exclude-cancel">취소</button>
     </aside>
     <div class="region-selection" data-region-selection tabindex="-1" hidden>
       <div class="region-selection-surface" data-region-selection-surface aria-hidden="true"></div>
       <div class="region-selection-box" data-region-selection-box hidden></div>
-      <aside class="region-selection-panel" aria-live="polite">
-        <strong>번역할 영역을 드래그하세요</strong>
-        <span data-region-selection-hint>선택한 영역만 OCR과 번역에 사용합니다.</span>
-        <div class="region-selection-actions">
-          <button type="button" data-action="selection-clear">전체 화면</button>
-          <button type="button" data-action="selection-cancel">취소</button>
-        </div>
+      <aside class="bar region-selection-bar">
+        <b data-region-selection-hint aria-live="polite"></b>
+        <button type="button" data-action="selection-clear">전체 화면</button>
+        <button type="button" data-action="selection-cancel">취소</button>
       </aside>
     </div>
-    <aside class="reload-required" data-reload-required role="alert" hidden>
-      <strong>확장 프로그램이 새로고침되었습니다.</strong>
-      <span>이 웹툰 탭도 새로고침한 뒤 번역을 다시 시작해 주세요.</span>
+    <aside class="bar toolbar" data-reload-required role="alert" hidden>
+      <b>이 탭을 새로고침해 주세요</b>
     </aside>
   </section>`;
 
 function setPressed(button: HTMLElement, pressed: boolean): void {
-  button.classList.toggle("active", pressed);
   button.setAttribute("aria-pressed", String(pressed));
 }
 
@@ -66,17 +64,17 @@ export class TranslationOverlay {
   private readonly selection: RegionSelection;
   private readonly regions: HTMLElement;
   private readonly toolbar: HTMLElement;
+  private readonly exclusionBar: HTMLElement;
   private readonly statusText: HTMLElement;
-  private readonly statusDot: HTMLElement;
   private readonly regionButton: HTMLElement;
-  private readonly excludeButton: HTMLElement;
   private readonly originalButton: HTMLElement;
   private readonly reloadRequired: HTMLElement;
   private exclusionMode = false;
+  private status = { kind: "idle" as OverlayStatus, text: "", detail: "" };
+  private noticeTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(actions: OverlayActions) {
     this.host = document.createElement("webtoon-translation-overlay");
-    this.host.setAttribute("aria-live", "polite");
     this.host.style.cssText = "all: initial; position: fixed; inset: 0; z-index: 2147483647; pointer-events: none;";
     const shadow = this.host.attachShadow({ mode: "open" });
     shadow.innerHTML = TEMPLATE;
@@ -88,9 +86,9 @@ export class TranslationOverlay {
     };
 
     this.regions = find(".regions");
-    this.toolbar = find(".translation-toolbar");
+    this.toolbar = find("[data-toolbar]");
+    this.exclusionBar = find("[data-exclusion-bar]");
     this.statusText = find("[data-status-text]");
-    this.statusDot = find("[data-status-dot]");
     this.reloadRequired = find("[data-reload-required]");
     this.selection = new RegionSelection(shadow, {
       apply: (region) => actions.applyRegion(region),
@@ -101,7 +99,8 @@ export class TranslationOverlay {
     });
 
     onClick("refresh", () => actions.rescan());
-    this.excludeButton = onClick("exclude", () => this.setExclusionMode(!this.exclusionMode));
+    onClick("exclude", () => this.setExclusionMode(true));
+    onClick("exclude-cancel", () => this.setExclusionMode(false));
     this.regionButton = onClick("select-region", () => actions.startSelection());
     this.originalButton = onClick("original", () => actions.toggleOriginal());
     onClick("copy-original", () => actions.copyOriginal());
@@ -112,7 +111,6 @@ export class TranslationOverlay {
       if (event.key !== "Escape" || !this.exclusionMode) return;
       event.preventDefault();
       this.setExclusionMode(false);
-      this.setStatus("idle", "오인식 제외를 취소했습니다.");
     });
   }
 
@@ -122,12 +120,17 @@ export class TranslationOverlay {
 
   mount(): void {
     if (!this.host.isConnected) document.documentElement.append(this.host);
+    void loadOverlayFont().then(() => this.patches.refit());
+  }
+
+  private updateBars(): void {
+    const stale = !this.reloadRequired.hidden;
+    this.toolbar.hidden = stale || this.exclusionMode || this.selection.active;
+    this.exclusionBar.hidden = stale || !this.exclusionMode;
   }
 
   setCaptureRegionActive(captureRegion: CaptureRegion | null): void {
-    const active = Boolean(normalizedCaptureRegion(captureRegion));
-    setPressed(this.regionButton, active);
-    this.regionButton.title = active ? "번역할 화면 영역 다시 지정 (지정됨)" : "번역할 화면 영역 지정";
+    setPressed(this.regionButton, Boolean(normalizedCaptureRegion(captureRegion)));
   }
 
   beginRegionSelection(captureRegion: CaptureRegion | null): void {
@@ -135,18 +138,21 @@ export class TranslationOverlay {
     this.regions.style.visibility = "hidden";
     this.setCaptureRegionActive(captureRegion);
     this.selection.begin(captureRegion);
+    this.setExclusionMode(false);
   }
 
   endRegionSelection(): void {
     if (!this.selection.active) return;
     this.selection.end();
     this.regions.style.visibility = "";
+    this.updateBars();
   }
 
   setEnabled(enabled: boolean): void {
     this.host.style.display = enabled ? "block" : "none";
     if (!enabled) {
       this.endRegionSelection();
+      this.setExclusionMode(false);
       this.patches.clear();
     }
   }
@@ -160,28 +166,38 @@ export class TranslationOverlay {
   showReloadRequired(): void {
     this.endRegionSelection();
     this.patches.clear();
-    this.toolbar.hidden = true;
     this.reloadRequired.hidden = false;
+    this.setExclusionMode(false);
     this.host.style.display = "block";
     this.host.style.visibility = "visible";
   }
 
-  setStatus(status: OverlayStatus, text: string, detail = ""): void {
+  setStatus(kind: OverlayStatus, text: string, detail = ""): void {
+    clearTimeout(this.noticeTimer);
+    this.status = { kind, text, detail };
+    this.renderStatus();
+  }
+
+  /** Say something briefly, then go back to the current status. */
+  notify(text: string): void {
+    clearTimeout(this.noticeTimer);
+    this.toolbar.dataset.status = "idle";
     this.statusText.textContent = text;
-    this.statusText.title = detail || text;
-    this.statusDot.dataset.state = status;
+    this.statusText.title = "";
+    this.noticeTimer = setTimeout(() => this.renderStatus(), NOTICE_MS);
+  }
+
+  private renderStatus(): void {
+    const { kind, text, detail } = this.status;
+    this.toolbar.dataset.status = kind;
+    this.statusText.textContent = text;
+    this.statusText.title = detail;
   }
 
   setExclusionMode(enabled: boolean): void {
     this.exclusionMode = enabled;
     this.regions.classList.toggle("exclude-mode", enabled);
-    setPressed(this.excludeButton, enabled);
-    this.excludeButton.title = enabled
-      ? "제외할 번역 패치를 클릭하세요 (Esc로 취소)"
-      : "오인식 번역 제외: 누른 뒤 번역 패치를 클릭";
-    if (enabled) {
-      this.setStatus("idle", "제외할 번역 패치를 클릭하세요", "오인식 패치 한 개를 이번 회차에서 숨깁니다. 누락된 영역은 ↻로 다시 읽을 수 있어요.");
-    }
+    this.updateBars();
   }
 
   sync(entries: RegionEntry[], settings: Settings, frame: ViewportFrame, elementRects: Map<string, Rect>): number {

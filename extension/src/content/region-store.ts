@@ -3,6 +3,9 @@ import type { Rect, RegionCandidate, RegionEntry } from "../shared/types.ts";
 import { mergeRegions } from "../shared/region-merge.ts";
 
 const MAX_STORE_ENTRIES = 600;
+// Session storage holds 10 MB for all tabs together. Text is small; the images
+// that erase the original letters are what fills it.
+const MAX_REMEMBERED_IMAGE_CHARACTERS = 2_000_000;
 
 // ---------------------------------------------------------------------------
 // The translation store for the episode currently being read.
@@ -34,6 +37,20 @@ export class RegionStore {
     });
     this.entries = result.entries;
     return result;
+  }
+
+  /**
+   * The entries to remember across a reload. Past the storage budget the ones
+   * seen longest ago go without their lettering until they are read again.
+   */
+  snapshot(budget = MAX_REMEMBERED_IMAGE_CHARACTERS): RegionEntry[] {
+    const withoutImage = new Set<string>();
+    let used = 0;
+    for (const entry of [...this.entries].sort((a, b) => b.lastSeenAt - a.lastSeenAt)) {
+      used += entry.lettering?.image.length ?? 0;
+      if (used > budget) withoutImage.add(entry.id);
+    }
+    return this.entries.map((entry) => withoutImage.has(entry.id) ? { ...entry, lettering: null } : entry);
   }
 
   anchorKeys(): Set<string> {

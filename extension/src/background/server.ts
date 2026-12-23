@@ -41,8 +41,10 @@ export async function requestJson<Result>(url: string, options: RequestInit, tim
     return data;
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") {
-      throw new Error("로컬 OCR/번역 서버의 응답 시간이 초과되었습니다.");
+      throw new Error("로컬 서버가 응답하지 않아요");
     }
+    // fetch reports an unreachable server only as a TypeError.
+    if (error instanceof TypeError) throw new Error("로컬 서버를 켜 주세요");
     throw error;
   } finally {
     clearTimeout(timeout);

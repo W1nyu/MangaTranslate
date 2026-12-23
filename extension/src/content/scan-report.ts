@@ -14,7 +14,6 @@ export interface ScanOutcome {
   /** Whether only the newly revealed strip was read. */
   strip: boolean;
   clippedCount: number;
-  visibleCount: number;
   totalMs: number;
   roundTripMs: number;
 }
@@ -31,32 +30,24 @@ function timingDetail(timings: ProcessingTimings | null, outcome: ScanOutcome): 
     ["OCR", formatMilliseconds(timings?.ocrMs)],
     ["번역", formatMilliseconds(timings?.translationMs)]
   ];
-  return entries.filter(([, value]) => value).map(([label, value]) => `${label} ${value}`).join(" · ");
+  return entries.filter(([, value]) => value).map(([label, value]) => `${label} ${value}`).join(", ");
 }
 
-/** The toolbar's line about a finished scan, and the longer text behind it. */
-export function describeScan(outcome: ScanOutcome): { text: string; detail: string } {
-  const { response, merged, visibleCount, clippedCount } = outcome;
-  const fallbackReason = response.providerFallbackReason;
-  // A billed engine is always named on screen. The reader must never have to
-  // open the popup to find out that this screen cost money.
-  const billing = response.usesPaidApi ? " · 유료 사용 중" : fallbackReason ? " 대체 사용" : "";
-  const provider = ` · ${translationProviderLabel(response.translationProvider)}${billing}`;
+/** What the toolbar's tooltip says about a finished scan. */
+export function describeScan(outcome: ScanOutcome): string {
+  const { response, merged, clippedCount } = outcome;
   const bubbleless = response.processingTimings?.bubblelessRegionCount;
   const skipped = [
     clippedCount ? `잘린 말풍선 ${clippedCount}개는 다음에` : "",
     bubbleless ? `말풍선 밖 글자 ${bubbleless}개 제외` : "",
     merged.collapsed ? `중복 번역 ${merged.collapsed}개 정리` : "",
     merged.dropped ? `사라진 번역 ${merged.dropped}개 정리` : ""
-  ].filter(Boolean).join(" · ");
-  const scope = outcome.strip ? "새로 나온 부분만 읽음" : "화면 전체를 읽음";
-  return {
-    text: visibleCount ? `${visibleCount}개 말풍선 번역 표시 중${provider}` : "읽을 글자를 찾지 못했어요",
-    detail: [
-      fallbackReason,
-      `${scope} · 새 말풍선 ${merged.added}개`,
-      skipped,
-      timingDetail(response.processingTimings, outcome)
-    ].filter(Boolean).join("\n")
-  };
+  ].filter(Boolean).join(", ");
+  return [
+    translationProviderLabel(response.translationProvider),
+    response.providerFallbackReason,
+    outcome.strip ? "새로 나온 부분만 읽음" : "화면 전체를 읽음",
+    skipped,
+    timingDetail(response.processingTimings, outcome)
+  ].filter(Boolean).join("\n");
 }

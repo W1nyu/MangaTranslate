@@ -10,6 +10,8 @@ const BUBBLES = [
   { top: 200, text: "WHO'S THERE?", translation: "거기 누구야?" },
   { top: 1500, text: "RUN!", translation: "도망쳐!" }
 ];
+// The smallest possible WebP: one transparent pixel.
+const CLEAR_PIXEL = "data:image/webp;base64,UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==";
 const PANEL = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="3000"><rect width="800" height="3000" fill="#8ab"/>${
   BUBBLES.map(({ top, text }) => `<rect x="250" y="${top}" width="300" height="120" rx="60" fill="#fff"/><text x="400" y="${top + 68}" text-anchor="middle" font-size="24">${text}</text>`).join("")
 }</svg>`;
@@ -38,7 +40,17 @@ function fakeServer(request, response) {
     const { width, height } = jpegSize(message.image);
     const regions = BUBBLES
       .map(({ top, ...rest }) => ({ x: width / 2 - 140, y: top - scrollTop + 40, width: 280, height: 40, confidence: 0.99, ...rest }))
-      .filter((region) => region.y > 0 && region.y < height);
+      .filter((region) => region.y > 0 && region.y < height)
+      .map((region) => ({
+        ...region,
+        lettering: {
+          image: CLEAR_PIXEL,
+          x: region.x - 10, y: region.y - 5, width: 300, height: 50,
+          color: "#5a2140",
+          fontSize: 24,
+          room: { x: region.x - 5, y: region.y - 20, width: 290, height: 80 }
+        }
+      }));
     response.setHeader("content-type", "application/json");
     response.end(JSON.stringify({
       imageWidth: width,
@@ -99,6 +111,17 @@ test("a bubble is translated in place", async () => {
   assert.equal(requests[0].cacheScope, `${origin}/episode-1`);
 });
 
+test("the translation takes the original's colour and size, with the letters erased under it", async () => {
+  const look = await page.overlay(`(() => {
+    const copy = shadow.querySelector(".translation-copy");
+    const eraser = shadow.querySelector(".translation-eraser");
+    const { color, fontSize } = getComputedStyle(copy);
+    const { y, width, height } = eraser.getBoundingClientRect();
+    return { color, fontSize, loaded: eraser.naturalWidth, y: Math.round(y), width: Math.round(width), height: Math.round(height) };
+  })()`);
+  assert.deepEqual(look, { color: "rgb(90, 33, 64)", fontSize: "24px", loaded: 1, y: 235, width: 300, height: 50 });
+});
+
 test("scrolling away drops the patch and scrolling back restores it without the server", async () => {
   await scrollTo(1400);
   await waitFor(async () => (await patchTexts()).includes("도망쳐!"), "the second bubble");
@@ -112,11 +135,37 @@ test("scrolling away drops the patch and scrolling back restores it without the 
 
 test("the original can be shown and hidden again", async () => {
   await page.overlay("shadow.querySelector('[data-action=original]').click()");
-  await waitFor(() => page.overlay("shadow.querySelector('.translation-region.show-original') !== null"), "the original");
+  await waitFor(() => page.overlay("shadow.querySelector('.regions.show-original') !== null"), "the original");
   await page.overlay("shadow.querySelector('[data-action=original]').click()");
-  await waitFor(() => page.overlay("shadow.querySelector('.translation-region.show-original') === null"), "the translation");
+  await waitFor(() => page.overlay("shadow.querySelector('.regions.show-original') === null"), "the translation");
 });
 
 test("the settings page renders without errors", async () => {
   assert.equal(await browser.control.evaluate("document.querySelector('[data-server-url]').value.startsWith('http://127.0.0.1')"), true);
+});
+
+test("a setting is saved as soon as it is changed", async () => {
+  await browser.control.evaluate("document.querySelector('[data-hover-reveal]').click()");
+  await waitFor(
+    () => browser.control.evaluate("chrome.storage.sync.get('settings').then(({ settings }) => settings.hoverReveal === false)"),
+    "the saved setting"
+  );
+});
+
+test("a server that is off is said on screen, and trying again recovers", async () => {
+  const useServer = (url) => browser.control.evaluate(`chrome.storage.sync.get("settings")
+    .then(({ settings }) => chrome.storage.sync.set({ settings: { ...settings, serverUrl: ${JSON.stringify(url)} } }))`);
+  const status = () => page.overlay("[shadow.querySelector('[data-toolbar]').dataset.status, shadow.querySelector('[data-status-text]').textContent]");
+  const readAgain = () => page.overlay("shadow.querySelector('[data-action=refresh]').click()");
+  // A port nothing listens on.
+  await useServer("http://127.0.0.1:9");
+  await sleep(400);
+  await readAgain();
+  await waitFor(async () => (await status())[0] === "error", "the error");
+  assert.equal((await status())[1], "로컬 서버를 켜 주세요");
+  await useServer(origin);
+  await sleep(400);
+  await readAgain();
+  await waitFor(async () => (await status())[0] === "ready", "the translation");
+  assert.deepEqual(await patchTexts(), ["거기 누구야?"]);
 });

@@ -3,6 +3,7 @@ import type { CaptureRegion } from "../shared/types.ts";
 import { clamp } from "./viewport.ts";
 
 const MIN_CAPTURE_REGION_PIXELS = 24;
+const DRAG_HINT = "번역할 영역을 드래그하세요";
 
 interface Point {
   x: number;
@@ -74,11 +75,7 @@ export class RegionSelection {
     this.active = true;
     this.drag = null;
     this.layer.hidden = false;
-    this.setHint(
-      selected
-        ? "현재 범위가 표시되어 있어요. 새 범위를 드래그하거나 전체 화면을 누르세요."
-        : "선택한 영역만 OCR과 번역에 사용합니다."
-    );
+    this.setHint(DRAG_HINT);
     const { width, height } = viewportSize();
     this.showBox(
       selected && {
@@ -126,7 +123,7 @@ export class RegionSelection {
     this.drag = { pointerId: event.pointerId, start: point, end: point };
     this.surface.setPointerCapture(event.pointerId);
     this.showBox(null);
-    this.setHint("드래그를 마치면 선택한 영역에 바로 번역을 표시합니다.");
+    this.setHint(DRAG_HINT);
   }
 
   private onPointerMove(event: PointerEvent): void {
@@ -143,7 +140,7 @@ export class RegionSelection {
     this.drag = null;
     this.releasePointer(event.pointerId);
     if (rect.width < MIN_CAPTURE_REGION_PIXELS || rect.height < MIN_CAPTURE_REGION_PIXELS) {
-      this.setHint(`가로와 세로를 각각 ${MIN_CAPTURE_REGION_PIXELS}px 이상 드래그해 주세요.`);
+      this.setHint("조금 더 크게 드래그하세요");
       return;
     }
     const { width, height } = viewportSize();
@@ -153,13 +150,13 @@ export class RegionSelection {
       width: rect.width / width,
       height: rect.height / height
     });
-    if (!applied) this.setHint("영역을 적용하지 못했습니다. 다시 드래그해 주세요.");
+    if (!applied) this.setHint("다시 드래그하세요");
   }
 
   private onPointerCancel(event: PointerEvent): void {
     if (this.drag?.pointerId !== event.pointerId) return;
     this.drag = null;
     this.releasePointer(event.pointerId);
-    this.setHint("드래그가 취소됐습니다. 다시 범위를 지정해 주세요.");
+    this.setHint("다시 드래그하세요");
   }
 }

@@ -255,6 +255,7 @@ export function makeEntry(candidate: RegionCandidate, now: number, makeId: () =>
     sourceLanguage: String(candidate?.sourceLanguage ?? ""),
     targetLanguage: String(candidate?.targetLanguage ?? ""),
     provider: candidate.provider ?? "",
+    lettering: candidate.lettering ?? null,
     createdAt: now,
     lastSeenAt: now
   };
@@ -276,6 +277,8 @@ export function updatedEntry(entry: RegionEntry, candidate: RegionCandidate, now
     sourceLanguage: String(candidate?.sourceLanguage ?? "") || entry.sourceLanguage,
     targetLanguage: String(candidate?.targetLanguage ?? "") || entry.targetLanguage,
     provider: candidate.provider || entry.provider,
+    // It is measured against the rectangle it came with.
+    lettering: candidate.lettering ?? null,
     lastSeenAt: now
   };
 }

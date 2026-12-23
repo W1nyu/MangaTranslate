@@ -1,7 +1,8 @@
 // Conversions between what was captured (cropped-image pixels, normalized
 // viewport regions) and where it belongs on the page (document coordinates).
 import { normalizedCaptureRegion } from "../shared/geometry.ts";
-import type { CaptureRegion, Rect, ViewportFrame } from "../shared/types.ts";
+import type { RegionLettering, TranslationRegion } from "../shared/api.generated.ts";
+import type { CaptureRegion, Lettering, Rect, ViewportFrame } from "../shared/types.ts";
 
 const FULL_VIEWPORT: CaptureRegion = { x: 0, y: 0, width: 1, height: 1 };
 
@@ -31,6 +32,25 @@ export function documentRectFromImage(rect: CaptureRegion, image: CapturedImage,
   const height = rect.height * scaleY;
   if (!(width > 0) || !(height > 0)) return null;
   return { left: crop.left + rect.x * scaleX, top: crop.top + rect.y * scaleY, width, height };
+}
+
+/** Express a region's lettering in units of the region's own rectangle. */
+export function letteringOf(region: TranslationRegion): Lettering | null {
+  const lettering: RegionLettering | null | undefined = region.lettering;
+  if (!lettering || !(region.width > 0) || !(region.height > 0)) return null;
+  const relative = ({ x, y, width, height }: CaptureRegion): CaptureRegion => ({
+    x: (x - region.x) / region.width,
+    y: (y - region.y) / region.height,
+    width: width / region.width,
+    height: height / region.height
+  });
+  return {
+    image: lettering.image,
+    box: relative(lettering),
+    room: relative(lettering.room),
+    color: lettering.color,
+    fontSize: lettering.fontSize / region.height
+  };
 }
 
 /**

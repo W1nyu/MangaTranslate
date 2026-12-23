@@ -22,9 +22,9 @@ export const LANGUAGE_OPTIONS = [
 // API keys never live in the extension. This value only tells the local
 // server which translator it should use for the OCR text it receives.
 export const TRANSLATION_PROVIDER_OPTIONS: Array<{ code: SelectableProvider; label: string }> = [
-  { code: "auto", label: "자동 (DeepL → Azure)" },
-  { code: "azure", label: "Azure Translator (무료 F0)" },
-  { code: "deepl", label: "DeepL API Free" }
+  { code: "auto", label: "자동" },
+  { code: "azure", label: "Azure" },
+  { code: "deepl", label: "DeepL" }
 ];
 
 // The paid plans are never selectable: they are what the server falls back to
@@ -32,8 +32,8 @@ export const TRANSLATION_PROVIDER_OPTIONS: Array<{ code: SelectableProvider; lab
 // still need labels, because a log entry or an overlay badge has to be able
 // to name the engine that actually answered.
 export const PAID_TRANSLATION_PROVIDER_LABELS: Readonly<Record<Exclude<ResolvedProvider, SelectableProvider>, string>> = Object.freeze({
-  deepl_pro: "DeepL API Pro (유료)",
-  azure_paid: "Azure Translator (유료)"
+  deepl_pro: "DeepL 유료",
+  azure_paid: "Azure 유료"
 });
 
 export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
@@ -56,7 +56,6 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
   // bubble reads as half a sentence, and lettering on the artwork produces a
   // patch where there is visibly no bubble.
   requireCompleteBubble: true,
-  overlayOpacity: 0.93,
   fontScale: 1,
   showOriginal: false,
   // Point at a bubble whose translation is currently hidden (원문 보기) and it

@@ -43,6 +43,21 @@ export interface DocumentAnchor extends Rect {
 
 export type Anchor = ElementAnchor | DocumentAnchor;
 
+/**
+ * How to replace a bubble's original letters. Lengths and positions are in
+ * units of the bubble's own rectangle, so they hold at any zoom.
+ */
+export interface Lettering {
+  /** Transparent except where it repaints the letters; a data URL. */
+  image: string;
+  box: CaptureRegion;
+  /** How far the translation may spread without leaving the bubble. */
+  room: CaptureRegion;
+  color: string;
+  /** Font size as a share of the rectangle's height. */
+  fontSize: number;
+}
+
 /** One bubble as a capture reported it. */
 export interface RegionCandidate {
   anchor: Anchor | null;
@@ -53,6 +68,7 @@ export interface RegionCandidate {
   sourceLanguage: string;
   targetLanguage: string;
   provider: ResolvedProvider | "";
+  lettering?: Lettering | null;
 }
 
 /** One bubble as the episode's store remembers it. */
@@ -74,7 +90,6 @@ export interface Settings {
   scanDelay: number;
   minConfidence: number;
   requireCompleteBubble: boolean;
-  overlayOpacity: number;
   fontScale: number;
   showOriginal: boolean;
   hoverReveal: boolean;

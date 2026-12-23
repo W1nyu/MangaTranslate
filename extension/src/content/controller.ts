@@ -15,7 +15,7 @@ import { normalizeRegionText } from "../shared/region-text.ts";
 import { DEFAULT_SETTINGS, getGlossary, getSettings, saveSettings } from "../shared/settings.ts";
 import type { CaptureRegion, GlossaryRule, Rect, RegionCandidate, Settings, ViewportFrame } from "../shared/types.ts";
 import { anchorForDocumentRect, elementRectsForKeys } from "./anchors.ts";
-import { documentRectFromImage, documentRectOfRegion, isInSelectedRegion } from "./capture-geometry.ts";
+import { documentRectFromImage, documentRectOfRegion, isInSelectedRegion, letteringOf } from "./capture-geometry.ts";
 import { TranslationOverlay } from "./overlay.ts";
 import { RegionStore } from "./region-store.ts";
 import { describeScan } from "./scan-report.ts";
@@ -80,6 +80,8 @@ export class TranslatorController {
   // the same OCR text only at the same visual location on later rescans.
   private suppressedCandidates: Array<{ normalizedText: string; documentRect: Rect }> = [];
   private contextInvalidated = false;
+  /** Whether a billed engine answered the last scan. */
+  private paid = false;
   private readonly overlay = new TranslationOverlay({
     rescan: () => this.scheduleScan("manual", true),
     startSelection: () => void this.startRegionSelection(),
@@ -126,7 +128,6 @@ export class TranslatorController {
       this.store.setScope(currentEpisode());
       this.overlay.setEnabled(this.enabled);
       this.overlay.setCaptureRegionActive(this.captureRegion);
-      this.overlay.setStatus("idle", this.enabled ? "화면을 인식할 준비가 됐어요" : "번역 꺼짐");
       this.listenToPage();
       this.listenToExtension();
 
@@ -209,7 +210,7 @@ export class TranslatorController {
     clearTimeout(this.memorySaveTimer ?? undefined);
     this.memorySaveTimer = setTimeout(() => {
       this.memorySaveTimer = null;
-      askWorker({ type: "SAVE_REGION_MEMORY", cacheScope: this.store.scope, entries: this.store.entries }).catch((error) => {
+      askWorker({ type: "SAVE_REGION_MEMORY", cacheScope: this.store.scope, entries: this.store.snapshot() }).catch((error) => {
         if (this.handleExtensionContextInvalidated(error)) return;
         console.warn("번역 기억을 저장하지 못했습니다.", error);
       });
@@ -241,7 +242,7 @@ export class TranslatorController {
     this.lastViewportChangeAt = Date.now();
     if (this.overlay.selecting) {
       this.overlay.endRegionSelection();
-      this.overlay.setStatus("idle", "화면이 바뀌어 영역 지정을 취소했습니다.");
+      this.setIdleStatus();
     }
     if (event.type === "scroll" && !isRootScrollEvent(event)) {
       // Artwork inside a nested scroller moved without a document scroll.
@@ -322,7 +323,7 @@ export class TranslatorController {
       return true;
     } catch (error) {
       if (this.handleExtensionContextInvalidated(error)) return false;
-      this.overlay.setStatus("error", "번역 설정을 다시 읽지 못했습니다.");
+      this.overlay.setStatus("error", "설정을 읽지 못했어요");
       console.warn("말풍선 번역 설정을 읽지 못했습니다.", error);
       return false;
     }
@@ -335,12 +336,9 @@ export class TranslatorController {
     this.timer = null;
     this.pendingScan = null;
     this.overlay.setEnabled(enabled);
-    if (!enabled) {
-      this.overlay.setStatus("idle", "번역 꺼짐");
-      return;
-    }
+    if (!enabled) return;
     if (!(await this.reloadSettings(false))) return;
-    this.overlay.setStatus("idle", "화면을 인식할 준비가 됐어요");
+    this.setIdleStatus();
     this.syncOverlays();
     this.startCaptureRegionSelectionIfNeeded();
     this.scheduleScan("enabled", true);
@@ -365,18 +363,15 @@ export class TranslatorController {
       this.syncOverlays();
     } catch (error) {
       if (this.handleExtensionContextInvalidated(error)) return;
-      this.overlay.setStatus("error", "원문 표시 설정을 저장하지 못했습니다.");
+      this.overlay.notify("바꾸지 못했어요");
       console.warn("원문 표시 설정을 저장하지 못했습니다.", error);
     }
   }
 
   private startRegionSelection(): boolean {
-    if (this.contextInvalidated || !this.enabled) {
-      this.overlay.setStatus("error", "먼저 화면 번역을 시작해 주세요.");
-      return false;
-    }
+    if (this.contextInvalidated || !this.enabled) return false;
     if (this.inFlight) {
-      this.overlay.setStatus("working", "현재 화면 번역이 끝난 뒤 영역을 지정해 주세요.");
+      this.overlay.notify("다 읽은 뒤 눌러 주세요");
       return false;
     }
     clearTimeout(this.timer ?? undefined);
@@ -390,16 +385,14 @@ export class TranslatorController {
     if (this.contextInvalidated || !this.enabled || this.captureRegionSelected || this.overlay.selecting) {
       return false;
     }
-    const started = this.startRegionSelection();
-    if (started) this.overlay.setStatus("idle", "번역할 화면 영역을 드래그해 주세요.");
-    return started;
+    return this.startRegionSelection();
   }
 
   private cancelRegionSelection(): boolean {
     if (!this.overlay.selecting) return false;
     this.overlay.endRegionSelection();
     this.overlay.setCaptureRegionActive(this.captureRegion);
-    this.overlay.setStatus("idle", this.captureRegion ? "지정한 영역만 인식합니다." : "영역 지정을 취소했습니다.");
+    this.setIdleStatus();
     this.syncOverlays();
     if (this.captureRegionSelected) this.scheduleScan("selection-cancelled", true);
     return true;
@@ -412,7 +405,6 @@ export class TranslatorController {
     this.captureRegionSelected = true;
     this.resetForNewCaptureRegion();
     this.overlay.setCaptureRegionActive(captureRegion);
-    this.overlay.setStatus("idle", "지정한 영역만 인식합니다.");
     this.scheduleScan("capture-region", true);
     return true;
   }
@@ -425,7 +417,6 @@ export class TranslatorController {
     this.captureRegionSelected = true;
     this.resetForNewCaptureRegion();
     this.overlay.setCaptureRegionActive(null);
-    this.overlay.setStatus("idle", "전체 화면을 인식합니다.");
     this.scheduleScan("capture-region-cleared", true);
   }
 
@@ -437,6 +428,17 @@ export class TranslatorController {
     this.overlay.endRegionSelection();
     this.overlay.patches.clear();
     this.scheduleRegionMemorySave();
+  }
+
+  private setIdleStatus(): void {
+    this.overlay.setStatus("idle", this.captureRegionSelected ? "" : "영역을 골라 주세요");
+  }
+
+  // A billed engine is always named on screen. The reader must never have to
+  // open the popup to find out that this screen cost money.
+  private showResult(count: number, detail: string): void {
+    if (this.paid) this.overlay.setStatus("paid", "유료 사용 중", detail);
+    else this.overlay.setStatus("ready", count ? `${count}개` : "읽을 글자 없음", detail);
   }
 
   private isSuppressedCandidate({ text, documentRect }: RegionCandidate): boolean {
@@ -458,11 +460,7 @@ export class TranslatorController {
     }
     this.syncOverlays();
     this.scheduleRegionMemorySave();
-    this.overlay.setStatus(
-      "ready",
-      "오인식 번역을 제외했습니다",
-      "같은 위치·원문의 번역은 이번 회차에서 다시 표시하지 않습니다. 누락된 영역은 ↻를 눌러 다시 읽을 수 있어요."
-    );
+    this.overlay.notify("지웠어요");
   }
 
   private originalText(): OriginalText {
@@ -504,11 +502,11 @@ export class TranslatorController {
   private async copyOriginalText(): Promise<void> {
     const original = this.originalText();
     try {
-      if (!original.text) throw new Error("복사할 OCR 원문이 없습니다. 먼저 화면 번역을 실행해 주세요.");
-      await writeTextToClipboard(original.text);
-      this.overlay.setStatus("ready", `원문 ${original.count}개를 클립보드에 복사했습니다.`);
+      if (original.text) await writeTextToClipboard(original.text);
+      this.overlay.notify(original.text ? `원문 ${original.count}개 복사됨` : "복사할 원문이 없어요");
     } catch (error) {
-      this.overlay.setStatus("error", errorMessage(error, "원문을 복사하지 못했습니다."));
+      console.warn("원문을 복사하지 못했습니다.", error);
+      this.overlay.notify("복사하지 못했어요");
     }
   }
 
@@ -555,7 +553,8 @@ export class TranslatorController {
       confidence: region.confidence,
       sourceLanguage: settings.sourceLanguage,
       targetLanguage: settings.targetLanguage,
-      provider: payload.translationProvider
+      provider: payload.translationProvider,
+      lettering: letteringOf(region)
     };
   }
 
@@ -567,7 +566,7 @@ export class TranslatorController {
     this.activeCaptureToken = captureToken;
     const scanSettings = this.settings;
     const startedAt = performance.now();
-    this.overlay.setStatus("working", reason === "manual" ? "다시 읽는 중" : "말풍선을 읽는 중");
+    this.overlay.setStatus("working", "읽는 중");
 
     try {
       if (reason === "manual") this.invalidateCoverage();
@@ -592,24 +591,15 @@ export class TranslatorController {
       if (plan.mode === "none") {
         // Everything on screen was already read. The store repaints it with
         // no capture, no OCR, and no network call.
-        const restored = this.syncOverlays();
-        this.overlay.setStatus(
-          "ready",
-          restored ? `${restored}개 말풍선 번역 표시 중` : "읽을 글자를 찾지 못했어요",
-          "이미 읽은 구간이라 기억해 둔 번역을 그대로 표시했습니다."
-        );
+        this.showResult(this.syncOverlays(), "이미 읽은 구간");
         return;
       }
 
-      // 캡처에 직전 번역 패치가 들어가지 않도록 한 프레임 동안 숨깁니다.
-      // Two animation frames guarantee one paint with the old translation
-      // patches hidden. With nothing mounted there is nothing to hide, so the
-      // first scan of a screen does not pay for them.
+      // Two animation frames guarantee one paint without our own translations
+      // and toolbar, which would otherwise be read as part of the page.
       this.overlay.setCapturing(true);
-      if (this.overlay.patches.size) {
-        await nextFrame();
-        await nextFrame();
-      }
+      await nextFrame();
+      await nextFrame();
       const frame = getViewportFrame();
       const glossary = entriesForLanguage(this.glossary, this.settings.sourceLanguage, this.settings.targetLanguage);
       const cacheScope = currentEpisode();
@@ -650,7 +640,6 @@ export class TranslatorController {
       });
       const respondedAt = performance.now();
       if (response.throttled) {
-        this.overlay.setStatus("idle", "잠시 뒤 다시 읽습니다");
         setTimeout(() => this.scheduleScan("capture-limit", true), response.retryAfter || 400);
         return;
       }
@@ -658,12 +647,7 @@ export class TranslatorController {
       if (response.unchanged) {
         // Nothing on screen changed since the last read, so the store already
         // describes it. Repaint from memory and skip OCR entirely.
-        const visible = this.syncOverlays();
-        this.overlay.setStatus(
-          "ready",
-          visible ? `${visible}개 말풍선 번역 표시 중` : "읽을 글자를 찾지 못했어요",
-          "화면이 그대로여서 다시 인식하지 않았습니다."
-        );
+        this.showResult(this.syncOverlays(), "바뀌지 않은 화면");
         return;
       }
 
@@ -706,19 +690,19 @@ export class TranslatorController {
       this.scheduleRegionMemorySave();
       void this.appendTranslationLog(cacheScope, candidates);
 
-      const report = describeScan({
+      this.paid = response.payload.usesPaidApi ?? false;
+      this.showResult(visible, describeScan({
         response: response.payload,
         merged,
         strip: plan.mode === "band",
         clippedCount: clipped.length,
-        visibleCount: visible,
         totalMs: performance.now() - startedAt,
         roundTripMs: respondedAt - requestedAt
-      });
-      this.overlay.setStatus("ready", report.text, report.detail);
+      }));
     } catch (error) {
       if (this.handleExtensionContextInvalidated(error)) return;
-      this.overlay.setStatus("error", errorMessage(error, "번역 중 오류가 발생했습니다."));
+      const message = errorMessage(error, "번역하지 못했어요");
+      this.overlay.setStatus("error", message, message);
     } finally {
       if (this.activeCaptureToken === captureToken) this.activeCaptureToken = null;
       this.overlay.setCapturing(false);
