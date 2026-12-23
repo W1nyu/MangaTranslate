@@ -67,6 +67,8 @@ BOUNDARY_STREAK_PX = 2
 MIN_SURROUND_FLATNESS = 0.8
 SURROUND_DIFFERENCE = 55
 SURROUND_RING_PX = 8
+# Less than this and the ring has no colour that speaks for the text's background.
+MIN_BACKGROUND_FLATNESS = 0.7
 
 # Text is whole when the next line, or word, would already show in the space
 # left before the capture edge. These are the parts of a line height that have
@@ -192,6 +194,26 @@ def _surround_flatness(gray: np.ndarray, box: tuple[int, int, int, int]) -> floa
     if not samples.size:
         return 1.0
     return float(np.mean(np.abs(samples - np.median(samples)) <= SURROUND_DIFFERENCE))
+
+
+def background_colour(rgb: np.ndarray, region: Any) -> tuple[float, float, float] | None:
+    """The colour a line of text is set on, or None when it is not one colour."""
+    height, width = rgb.shape[:2]
+    box = _region_box(region, width, height)
+    if box is None:
+        return None
+    left, top, right, bottom = box
+    outer_left, outer_top = max(0, left - SURROUND_RING_PX), max(0, top - SURROUND_RING_PX)
+    outer = rgb[outer_top:min(height, bottom + SURROUND_RING_PX), outer_left:min(width, right + SURROUND_RING_PX)]
+    ring = np.ones(outer.shape[:2], dtype=bool)
+    ring[top - outer_top:bottom - outer_top, left - outer_left:right - outer_left] = False
+    samples = outer[ring].astype(np.int16)
+    if not samples.size:
+        return None
+    colour = np.median(samples, axis=0)
+    if np.mean(np.abs(samples - colour).max(axis=1) <= SURROUND_DIFFERENCE) < MIN_BACKGROUND_FLATNESS:
+        return None
+    return tuple(float(channel) for channel in colour)
 
 
 def _cut_edges(region: Any, box: tuple[int, int, int, int], size: tuple[int, int]) -> tuple[str, ...]:
