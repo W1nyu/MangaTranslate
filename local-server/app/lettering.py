@@ -19,8 +19,10 @@ from PIL import Image
 
 # Largest channel difference from the surrounding colour that is still bubble.
 FILL_DIFFERENCE = 60
-# Smallest difference that counts as lettering, its outline, or its glow.
-INK_DIFFERENCE = 24
+# Smallest difference that counts as lettering, its outline, or its glow: lower
+# on an even bubble, where a leftover glow would show, than over artwork.
+MIN_INK_DIFFERENCE = 9
+MAX_INK_DIFFERENCE = 24
 # Hangul fills its em box more than Latin capitals fill theirs. This makes the
 # two look equally large.
 HANGUL_SIZE_PER_CAPITAL = 1.32
@@ -133,16 +135,18 @@ def analyze_lettering(rgb: np.ndarray, region: Any) -> Lettering | None:
     if not ring.any():
         return None
     surround = np.median(pixels[ring], axis=0)
+    unevenness = float(np.percentile(_difference(pixels[ring][None], surround), 60))
+    ink_difference = float(np.clip(MIN_INK_DIFFERENCE + 2 * unevenness, MIN_INK_DIFFERENCE, MAX_INK_DIFFERENCE))
 
     # First guess the fill from outside the text, find the ink against it, then
     # refine the fill with everything between the letters.
     outside = ~text & (_difference(pixels, surround) <= FILL_DIFFERENCE)
     fill = _smooth_fill(pixels, outside, line_height, surround)
-    ink = _difference(pixels, fill) > INK_DIFFERENCE
+    ink = _difference(pixels, fill) > ink_difference
     clear = ~cv2.dilate(ink.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)
     fill = _smooth_fill(pixels, clear, max(3.0, line_height * 0.3), surround)
     difference = _difference(pixels, fill)
-    ink = difference > INK_DIFFERENCE
+    ink = difference > ink_difference
 
     # The bubble's outline and the artwork behind it are ink too. They reach the
     # edge of the crop or lie outside the lines, and must stay.
@@ -170,12 +174,15 @@ def analyze_lettering(rgb: np.ndarray, region: Any) -> Lettering | None:
     capital = _capital_height(core, lines) or line_height * 0.7
     capital = float(np.clip(capital, line_height * 0.4, line_height))
 
-    grow = max(1, round(line_height * 0.05))
+    # A soft rim blends what is left of a glow into the bubble. The outline of
+    # the bubble must not fade with it.
+    grow = max(1, round(line_height * 0.06))
     alpha = cv2.dilate(glyphs.astype(np.uint8) * 255, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * grow + 1,) * 2))
-    alpha = np.maximum(alpha, cv2.GaussianBlur(alpha, (0, 0), 1.0))
+    alpha = np.maximum(alpha, cv2.GaussianBlur(cv2.dilate(alpha, np.ones((3, 3), np.uint8)), (0, 0), grow))
+    alpha[cv2.dilate((ink & ~glyphs & ~text).astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)] = 0
     patch = np.dstack([np.clip(fill + 0.5, 0, 255).astype(np.uint8), alpha])
     buffer = BytesIO()
-    Image.fromarray(patch, "RGBA").save(buffer, "WEBP", quality=88, method=1, exact=True)
+    Image.fromarray(patch, "RGBA").save(buffer, "WEBP", quality=88, method=0, alpha_quality=60)
 
     return Lettering(
         image="data:image/webp;base64," + base64.b64encode(buffer.getvalue()).decode("ascii"),

@@ -171,6 +171,7 @@ class OcrTextRepairTests(unittest.TestCase):
             "I WOLILD, BLIT NOT YET.": "I WOULD, BUT NOT YET.",
             "JLIST WAIT LINTIL DAWN": "JUST WAIT UNTIL DAWN",
             "GET OLIT!": "GET OUT!",
+            "HOW YOL'VE BEEN": "HOW YOU'VE BEEN",
         }
         for raw, expected in cases.items():
             with self.subTest(raw=raw):
@@ -179,7 +180,7 @@ class OcrTextRepairTests(unittest.TestCase):
     def test_real_words_with_li_are_left_alone(self) -> None:
         for text in (
             "ENGLISH POLITICS", "THE METROPOLIS POLICE", "A SOLID LIE", "PUBLIC FAMILIES", "ALIVE AND POLITE",
-            "SPLIT THE LIGHT", "REALISE", "QUIET LIFE IN BERLIN", "OLIVIA'S SOLITUDE", "BELIEVE IT", "CLIMB THE CLIFF",
+            "SPLIT THE LIGHT", "REALISE", "QUIET LIFE IN BERLIN", "OLIVIA'S SOLITUDE", "BELIEVE IT", "CLIMB THE CLIFF", "YOLK",
         ):
             with self.subTest(text=text):
                 self.assertEqual(normalize_ocr_text_for_translation(text, "en"), text)

@@ -50,6 +50,7 @@ _SPLIT_U_PATTERNS = tuple(
         (r"(?<=^BECA)LI(?=SE)|(?<=^CA)LI(?=SE)|(?<=^PA)LI(?=SE)", "U"),
         (r"(?<=^[DHJMNQRTVW])LI", "U"),
         (r"(?<=Q)LI", "U"),
+        (r"^YOL(?=R?$)", "YOU"),
         (r"^BLIT$", "BUT"),
         (r"^PLIT$", "PUT"),
         (r"^LI(?=NTIL|NDER|NLESS|NIVERS|NLIKE)", "U"),
@@ -58,7 +59,7 @@ _SPLIT_U_PATTERNS = tuple(
 
 
 def _repair_split_u(word: str) -> str:
-    if "LI" not in word or not word.isupper():
+    if not ("LI" in word or word.startswith("YOL")) or not word.isupper():
         return word
     stem, *rest = re.split(r"(?=['’])", word, maxsplit=1)
     for pattern, replacement in _SPLIT_U_PATTERNS:
