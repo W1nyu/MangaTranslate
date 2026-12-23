@@ -24,7 +24,7 @@ class ReleaseSafetyTests(unittest.TestCase):
     def test_allowlist_excludes_private_state(self):
         extension, server = package_release.release_files()
         for name in extension + server:
-            self.assertNotIn(name, [".env", ".paid-usage.json", "HANDOFF.md"])
+            self.assertNotIn(name, [".env", ".paid-usage.json", "AGENTS.md"])
             self.assertNotIn(".venv", name)
 
     def test_every_server_module_is_packaged(self):
